@@ -49,6 +49,8 @@
   button.rosso { background: var(--rosso); }
   button:disabled { opacity: .45; }
   .bottoni { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .riceq { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .riceq .b2 { padding: 8px 6px; text-align: center; }
   .bottoni > * { flex: 1 1 auto; }
   label.campo { display: block; font-size: 13px; color: var(--tenue); margin: 10px 0 4px; }
   input[type=text], input[type=number], input[type=time], textarea, select {
@@ -117,9 +119,10 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.4.2";
+const VERSIONE = "2.6.0";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
+const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* testo come stringa JavaScript dentro onclick="...": regge apostrofi e virgolette nei nomi (es. Sant'Angelo) */
@@ -162,7 +165,7 @@ const EN_ESATTE = {
   "Foto": "Photos", "del vertice o del centramento (restano sul telefono e vanno nel registro)": "of the vertex or the centring (they stay on the phone and go into the log)",
   "Aggiungi foto": "Add photo", "Foto non disponibili su questo telefono.": "Photos not available on this phone.", "Elimino questa foto dal telefono?": "Delete this photo from the phone?",
   "finita adesso": "just ended", "Chiudi": "Close", "Apri la sessione": "Open the session", "Ferma la registrazione": "Stop recording", "Ferma la registrazione su": "Stop recording on", "Ferma la registrazione e premi Fine ora.": "Stop recording and press End now.", "Inizio:": "Beginning:", "su": "on", "e premi Fine ora.": "and press End now.",
-  "PDOP (se c'e')": "PDOP (if available)", "Satelliti": "Satellites", "Motivo": "Reason", "Anche per i prossimi controlli di questo vertice": "Also for the next checks of this vertex",
+  "Satelliti": "Satellites", "Motivo": "Reason", "Anche per i prossimi controlli di questo vertice": "Also for the next checks of this vertex",
   "non li chiede piu' e nel registro risultano \"non verificabile\"": "they are no longer asked and appear as \"not verifiable\" in the log",
   "Fra 2 minuti": "In 2 minutes", "Annulla": "Cancel", "Salva controllo": "Save check", "Conferma": "Confirm",
   "Registro della campagna": "Campaign log", "Registro completo (con foto)": "Full log (with photos)", "CSV per Excel": "CSV for Excel",
@@ -185,7 +188,7 @@ const EN_ESATTE = {
   "Deve essere il file .json di Progetto reti > Esporta > Per l'app di campagna. Se il problema resta, salva il file sul telefono e usa \"Apri file delle sessioni\".":
     "It must be the .json file from GPS network design > Export > For the field app. If the problem persists, save the file on the phone and use \"Open sessions file\".",
   "Fine sessione": "End of session", "Controllo GDOP ": "GDOP check", "Prova dell'allarme di fine sessione": "End-of-session alarm test",
-  "Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni.": "Duration and GDOP checks apply to everyone: changed here, they reach the other phones.",
+  "Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni. La durata la cambia solo il capo squadra.": "Duration and GDOP checks apply to everyone: changed here, they reach the other phones.",
   "Allarme anche a telefono bloccato: installa l'app": "Alarm also with the phone locked: install the",
   "PRONTO (messa in stazione fatta)": "READY (set-up done)", "Inizio ora (VIA)": "Start now (GO)", "in attesa": "waiting", "Tutti pronti": "All ready",
   "· avvia la registrazione e premi Inizio ora (VIA)": "· start recording and press Start now (GO)",
@@ -195,9 +198,24 @@ const EN_ESATTE = {
   "Non sono ancora tutti pronti.": "Not everyone is ready yet.", "Inizio lo stesso?": "Start anyway?", "Inizio lo stesso": "Start anyway",
   "Annullo il Pronto di questo vertice?": "Cancel the Ready of this vertex?", "Annulla Pronto": "Cancel Ready", "Pronto segnato": "Ready marked",
   "Apri il vertice": "Open the vertex",
-  "Lo sostituisco con l'ora di adesso?": "Replace it with the current time?", "La sostituisco con l'ora di adesso?": "Replace it with the current time?", "Sostituisci": "Replace"
+  "Lo sostituisco con l'ora di adesso?": "Replace it with the current time?", "La sostituisco con l'ora di adesso?": "Replace it with the current time?", "Sostituisci": "Replace",
+  "Capo squadra senza ricevitore": "Team leader without receiver", "· vedo e compilo tutti i vertici": "· I see and fill in all vertices", "Capo squadra": "Team leader",
+  "con il mio ricevitore: vedo e compilo tutte le sessioni e i vertici dei colleghi, cambio la durata della sessione, ricevo tutti gli allarmi di fine sessione; i controlli GDOP a tempo li chiede solo per i miei vertici":
+    "with my receiver: I see and fill in all sessions and the colleagues' vertices, I change the session duration, I receive all end-of-session alarms; timed GDOP checks are asked only for my vertices",
+  "Gli operatori vedono lo stato di tutta la sessione, ma aprono e compilano solo i propri vertici.": "Operators see the status of the whole session, but open and fill in only their own vertices.",
+  "Il tuo nome": "Your name", "Va nel registro accanto a squadra e ricevitore. Si puo' cambiare quando vuoi.": "It goes into the log next to team and receiver. You can change it any time.",
+  "libero": "free", "tu": "you", "Scrivi il tuo nome": "Write your name", "Lo prendo io": "I take it", "Lo prendi tu?": "Do you take it?", "· vedo e compilo tutti i vertici di tutte le squadre": "· I see and fill in all vertices of all teams",
+  "Libera": "Free", "Sessione libera": "Free session", "assegnala a una squadra": "assign it to a team", "la puo' fare qualsiasi squadra": "any team can do it",
+  "Lascia": "Release", "Ho capito": "Got it", "Prendo lo stesso": "Take it anyway", "Vertici in uso da un'altra squadra:": "Vertices in use by another team:",
+  "Torna libera e la puo' prendere un'altra squadra.": "It becomes free and another team can take it.", "Sessione gia' fatta": "Session already done",
+  "Non si puo' prendere in carico.": "It cannot be taken.", "Squadra": "Team",
+  "Questa sessione non ha vertici tuoi": "This session has none of your vertices", "Solo il capo squadra apre i vertici dei colleghi": "Only the team leader opens the colleagues' vertices",
+  "Durata della sessione": "Session duration", "torna a quella del file": "back to the file value",
+  "Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni. La durata la cambia solo il capo squadra.": "Duration and GDOP checks apply to everyone: changed here, they reach the other phones. Only the team leader changes the duration."
 };
 const EN_RX = [
+  [/^Prendi in carico per (.+)$/, "Take it for $1"], [/^In carico a (.+)$/, "Assigned to $1"], [/^presa da (.+) alle (\d\d:\d\d)$/, "taken by $1 at $2"], [/^presa da (.+)$/, "taken by $1"],
+  [/^Sessione (\d+) in carico a (.+)$/, "Session $1 assigned to $2"], [/^Sessione (\d+) libera$/, "Session $1 free"], [/^(.+) · (\d+) ricevitori$/, "$1 · $2 receivers"],
   [/^Fine sessione alle (\d\d:\d\d)$/, "End of session at $1"], [/^Fine sessione (\d+)$/, "End of session $1"], [/^TERRA: fine sessione (\d+)$/, "TERRA: end of session $1"],
   [/^tra (\d+):(\d\d)$/, "in $1:$2"], [/^tra (\d+) h (\d+) min$/, "in $1 h $2 min"], [/^finita da (\d+) min$/, "ended $1 min ago"],
   [/^Partiti (\d+) di (\d+)$/, "Started $1 of $2"], [/^Pronti (\d+) di (\d+)$/, "Ready $1 of $2"], [/^· si aspetta: (.+)$/, "· waiting for: $1"],
@@ -223,6 +241,8 @@ const EN_RX = [
   [/^Inizio gia' segnato alle (\d\d:\d\d)\.$/, "Start already set at $1."], [/^Fine gia' segnata alle (\d\d:\d\d)\.$/, "End already set at $1."]
 ];
 const EN_FRASI = [
+  ["fine = ultimo ricevitore partito + durata", "end = last receiver started + duration"],
+  ["la cambia solo il capo squadra", "only the team leader changes it"], ["cambiata dal capo squadra", "changed by the team leader"], ["dal file delle sessioni", "from the sessions file"], ["dal file:", "from the file:"],
   ["Il registro completo si apre su qualsiasi telefono o PC: tabella dei vertici, tabella dei controlli e foto.", "The full log opens on any phone or PC: vertices table, checks table and photos."],
   [" Contiene i dati di tutti i telefoni arrivati dal canale; le foto sono solo quelle di questo telefono.", " It contains the data of all phones received through the channel; the photos are only those of this phone."],
   ["Tutto viene salvato subito sul telefono", "Everything is saved on the phone right away"], [" e mandato agli altri quando c'e' internet", " and sent to the others when there is internet"],
@@ -271,10 +291,13 @@ let progetti = leggi(K_PROG, []);
 let st = Object.assign({ prog: null, vista: "sessioni", oper: "", sess: null, punto: null }, leggi(K_STATO, {}));
 let P = null, REG = {};          // progetto aperto e registro (per "sessione|punto")
 let pos = null, guarda = null, rotta = null;  // posizione GPS e direzione del telefono
+let CARICO = {}, OPER = {}, NOME = leggi(K_NOME, "");   // presa in carico delle sessioni, chi c'e' su ogni ricevitore, il mio nome
 let CTRL = {}, IMP = {}, OUT = [], SYNC = { ultimo: "", inviato: 0 }, SUONATI = {}, CANALE = "", inLinea = null;  // controlli, impostazioni, condivisione
 let DEV = leggi(K_DEV, ""); if (!DEV) { DEV = Math.random().toString(36).slice(2, 10); scrivi(K_DEV, DEV); }
-function impBase() { return { condividi: true, durata: P && P.durata ? Math.round(P.durata) : 30, gdop_min: 0, gdop_soglia: 6, suono: true, schermo: true, ts: 0 }; }
-function durata() { return Math.max(1, Number(IMP.durata) || 30); }
+function impBase() { return { condividi: true, durata: durataFile(), dur_ts: 0, gdop_min: 0, gdop_soglia: 6, suono: true, schermo: true, ts: 0 }; }
+/* durata della sessione: quella del file mandato da TERRA; la cambia solo il capo squadra (dur_ts = ora della sua modifica) */
+function durataFile() { return P && P.durata ? Math.round(P.durata) : 30; }
+function durata() { return Math.max(1, Number(IMP.dur_ts ? IMP.durata : durataFile()) || 30); }
 /* impronta del file delle sessioni: stesso file = stesso canale, senza il file il canale non si indovina */
 function impronta(t) {
   let out = "";
@@ -296,9 +319,45 @@ function tsDa(data, hhmm) {
 function hhmm(ms) { const d = new Date(ms); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 
 function salvaStato() { scrivi(K_STATO, { prog: st.prog, vista: st.vista, oper: st.oper, capo: !!st.capo, sess: st.sess, punto: st.punto }); }
-/* operatore con un ricevitore (anche capo squadra) o "Tutti" */
-function io() { return st.oper && st.oper !== "*" ? st.oper : ""; }
-function vedoTutto() { return !io() || !!st.capo; }
+/* SQUADRE (dalla 2.6): se il file ha "squadre" (decise in TERRA, non modificabili) ogni operatore sceglie
+   squadra e ricevitore e scrive il suo nome; una sessione la puo' fare qualsiasi squadra, che prima la prende in carico.
+   Senza "squadre" nel file: come prima, operatori con il nome deciso in TERRA. st.oper: nome, "*" (capo senza
+   ricevitore) o "#squadra.ricevitore" */
+function modoSquadre() { return !!(P && Array.isArray(P.squadre) && P.squadre.length); }
+function maxRic() { let m = 1; (P.sessioni || []).forEach((s) => s.vertici.forEach((v) => { if (v.ric > m) m = v.ric; })); return m; }
+function squadre() {
+  return (P.squadre || []).map((q, i) => typeof q === "string" ? { nome: q, ricevitori: maxRic() }
+    : { nome: String(q.nome || "Squadra " + String.fromCharCode(65 + i)), ricevitori: Math.max(1, Number(q.ricevitori) || maxRic()) });
+}
+function nomeSq(i) { const q = squadre()[i]; return q ? q.nome : ""; }
+function mioPosto() { if (!modoSquadre()) return null; const m = /^#(\d+)\.(\d+)$/.exec(st.oper || ""); return m ? { sq: +m[1], ric: +m[2] } : null; }
+function hoRic() { return modoSquadre() ? !!mioPosto() : !!(st.oper && st.oper !== "*"); }
+/* il mio nome: operatore con un ricevitore, "" per il capo squadra senza ricevitore */
+function io() {
+  if (modoSquadre()) { const p = mioPosto(); return p ? (NOME || "ric. " + p.ric) : ""; }
+  return st.oper && st.oper !== "*" ? st.oper : "";
+}
+function vedoTutto() { return !hoRic() || !!st.capo; }
+function caricoDi(s) { const c = CARICO[s.n]; return c && c.sq != null ? c.sq : null; }
+/* vertice mio: con le squadre, sessione in carico alla mia squadra e stesso numero di ricevitore */
+function eMioV(s, v) {
+  if (modoSquadre()) { const p = mioPosto(); return !!p && caricoDi(s) === p.sq && v.ric === p.ric; }
+  return !!st.oper && st.oper !== "*" && v.operatore === st.oper;
+}
+function nomeOpV(s, v) {
+  if (!modoSquadre()) return v.operatore || "";
+  const r = REG[s.n + "|" + v.punto] || {}, sq = caricoDi(s), o = sq != null ? OPER[sq + "." + v.ric] : null;
+  return r.operatore || (o && o.nome) || (sq != null ? "ric. " + v.ric : "");
+}
+/* un operatore apre solo i suoi vertici; il capo squadra tutti */
+function puoAprire(sn, nomeP) { if (vedoTutto()) return true; const s = sessione(sn); return !!s && s.vertici.some((v) => v.punto === nomeP && eMioV(s, v)); }
+/* chi compila un vertice: nome dell'operatore e squadra nel registro */
+function firma(x, s, v) {
+  if (modoSquadre()) {
+    if (eMioV(s, v)) x.operatore = io(); else if (!x.operatore) x.operatore = nomeOpV(s, v);
+    const sq = caricoDi(s); if (sq != null) x.squadra = nomeSq(sq);
+  } else if (!x.operatore) x.operatore = v.operatore;
+}
 function apriProgetto(id) {
   const x = progetti.find((p) => p.id === id);
   P = x ? x.dati : null; st.prog = x ? id : null;
@@ -308,18 +367,25 @@ function apriProgetto(id) {
   OUT = P ? leggi(K_OUT + id, []) : [];
   SYNC = P ? Object.assign({ ultimo: "", inviato: 0 }, leggi(K_SYNC + id, {})) : { ultimo: "", inviato: 0 };
   SUONATI = P ? leggi(K_SUON + id, {}) : {};
+  CARICO = P ? leggi(K_CAR + id, {}) : {};
+  OPER = P ? leggi(K_OPER + id, {}) : {};
   CANALE = P ? "terra-" + impronta(JSON.stringify(P)) : "";
-  if (P && st.oper && st.oper !== "*" && !(P.operatori || []).includes(st.oper)) st.oper = "";
+  if (P && st.oper && st.oper !== "*") {
+    if (modoSquadre()) { const p = mioPosto(), q = p && squadre()[p.sq]; if (!q || p.ric > q.ricevitori) st.oper = ""; }
+    else if (!(P.operatori || []).includes(st.oper)) st.oper = "";
+  }
   if (P) avviaCondivisione();
 }
 function salvaReg() { if (st.prog) scrivi(K_REG + st.prog, REG); }
 function salvaCtrl() { if (st.prog) scrivi(K_CTRL + st.prog, CTRL); }
 function salvaImp() { if (st.prog) scrivi(K_IMP + st.prog, IMP); }
+function salvaCar() { if (st.prog) { scrivi(K_CAR + st.prog, CARICO); scrivi(K_OPER + st.prog, OPER); } }
+function chiediChi() { return P && ((P.operatori || []).length || modoSquadre()); }
 function reg(s, p) { const k = s + "|" + p; return REG[k] || (REG[k] = {}); }
 function punto(nome) { return (P.punti || []).find((p) => p.nome === nome); }
 function sessione(n) { return (P.sessioni || []).find((s) => s.n === n); }
 function nomeSess(s) { return "Sessione " + s.n + (s.nome ? " - " + s.nome : ""); }
-function miei(s) { return st.oper && st.oper !== "*" ? s.vertici.filter((v) => v.operatore === st.oper) : s.vertici; }
+function miei(s) { return hoRic() ? s.vertici.filter((v) => eMioV(s, v)) : s.vertici; }
 function statoSess(s) {
   const vv = vedoTutto() ? s.vertici : miei(s); if (!vv.length) return "dafare";
   const r = vv.map((v) => REG[s.n + "|" + v.punto] || {});
@@ -350,7 +416,7 @@ function importaTesto(testo, nomeFile, diag) {
   const vecchio = progetti.find((p) => p.id === id);
   if (vecchio) vecchio.dati = d; else progetti.unshift({ id, nome: d.progetto || nomeFile || "Rete", creato: d.creato || "", caricato: oggi() + " " + ora(), dati: d });
   if (!scrivi(K_PROG, progetti)) return;
-  apriProgetto(id); st.sess = null; st.vista = (d.operatori || []).length && !st.oper ? "operatore" : "sessioni";
+  apriProgetto(id); st.sess = null; st.vista = chiediChi() && !st.oper ? "operatore" : "sessioni";
   salvaStato(); disegna();
   toast((vecchio ? "Aggiornato: " : "Caricato: ") + d.sessioni.length + " sessioni");
 }
@@ -390,7 +456,7 @@ function disegna() {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("att", b.dataset.v === st.vista || (st.vista === "dettaglio" && b.dataset.v === "sessioni")));
   $("#h-tit").textContent = P ? P.progetto || "Rete GNSS" : "TERRA Sessioni";
   testata();
-  const ho = $("#h-oper"); ho.hidden = !P || !(P.operatori || []).length; ho.textContent = io() ? io() + (st.capo ? " · capo" : "") : "Tutti";
+  const ho = $("#h-oper"); ho.hidden = !chiediChi(); ho.textContent = hoRic() ? io() + (mioPosto() ? " · " + nomeSq(mioPosto().sq) : "") + (st.capo ? " · capo" : "") : "Capo squadra";
   if (st.vista !== "schema" && st.vista !== "dettaglio") fermaGps();
   ({ progetti: vProgetti, operatore: vOperatore, sessioni: vSessioni, dettaglio: vDettaglio, schema: vSchema, registro: vRegistro }[st.vista] || vSessioni)(m);
 }
@@ -417,7 +483,7 @@ function vProgetti(m) {
   h += `<p class="tenue" style="text-align:center;margin-top:24px">TERRA Sessioni ${VERSIONE} · i dati restano su questo telefono</p>` + sceltaLingua();
   m.innerHTML = h;
 }
-window.usaProg = (i) => { apriProgetto(progetti[i].id); vai((P.operatori || []).length && !st.oper ? "operatore" : "sessioni", { sess: null }); };
+window.usaProg = (i) => { apriProgetto(progetti[i].id); vai(chiediChi() && !st.oper ? "operatore" : "sessioni", { sess: null }); };
 window.togliProg = (i) => {
   chiedi(`Elimino la campagna <b>${esc(progetti[i].nome)}</b> e il suo registro da questo telefono?<br><span class="tenue">Esporta prima il registro se ti serve.</span>`, "Elimina", () => {
     const p = progetti.splice(i, 1)[0];
@@ -432,62 +498,150 @@ window.togliProg = (i) => {
 
 function vOperatore(m) {
   let h = sceltaLingua() + `<p class="grande" style="margin:6px 4px 12px">Chi sei?</p><p class="tenue" style="margin:0 4px 12px">L'app mette in evidenza i tuoi vertici e le tue sessioni.</p>`;
-  (P.operatori || []).forEach((o, i) => {
-    const n = P.sessioni.filter((s) => s.vertici.some((v) => v.operatore === o)).length;
-    h += `<button class="b2" style="width:100%;text-align:left;margin-bottom:8px;${st.oper === o ? "border-color:var(--verde);border-width:2px" : ""}" onclick="scegliOper(${i})">
-      <b>${esc(o)}</b> <span class="tenue">· ricevitore ${i + 1} · ${n} sessioni</span></button>`;
-  });
-  h += `<button class="b2" style="width:100%;text-align:left" onclick="scegliOper(-1)"><b>Tutti</b> <span class="tenue">· vedo tutti i vertici, senza un ricevitore mio</span></button>
-    <div class="scheda" style="margin-top:14px"><div class="interr" style="border:0"><div><b>Sono anche capo squadra</b><div class="tenue">con il mio ricevitore: vedo e compilo tutte le sessioni e i vertici dei colleghi, ricevo tutti gli allarmi di fine sessione; i controlli GDOP a tempo li chiede solo per i miei vertici</div></div>
-    <input type="checkbox" id="o-capo" ${st.capo ? "checked" : ""}></div></div>`;
+  if (modoSquadre()) {
+    const mp = mioPosto();
+    h += `<div class="scheda"><label class="campo" style="margin-top:0">Il tuo nome</label><input type="text" id="o-nome" value="${esc(NOME)}" placeholder="es. Mario Rossi" autocomplete="name">
+      <div class="tenue" style="margin-top:4px">Va nel registro accanto a squadra e ricevitore. Si puo' cambiare quando vuoi.</div></div>`;
+    squadre().forEach((q, i) => {
+      h += `<p class="tenue" style="margin:14px 4px 6px;font-weight:600">${esc(q.nome)} · ${q.ricevitori} ricevitori</p><div class="riceq">`;
+      for (let k = 1; k <= q.ricevitori; k++) {
+        const o = OPER[i + "." + k], io2 = mp && mp.sq === i && mp.ric === k, altro = o && o.nome && o.dev !== DEV;
+        h += `<button class="b2" style="${io2 ? "border-color:var(--verde);border-width:2px" : ""}" onclick="scegliPosto(${i},${k})"><b>Ric. ${k}</b><div class="tenue">${io2 ? "tu" : altro ? esc(o.nome) : "libero"}</div></button>`;
+      }
+      h += `</div>`;
+    });
+    h += `<button class="b2" style="width:100%;text-align:left;margin-top:16px" onclick="scegliOper(-1)"><b>Capo squadra senza ricevitore</b> <span class="tenue">· vedo e compilo tutti i vertici di tutte le squadre</span></button>`;
+  } else {
+    (P.operatori || []).forEach((o, i) => {
+      const n = P.sessioni.filter((s) => s.vertici.some((v) => v.operatore === o)).length;
+      h += `<button class="b2" style="width:100%;text-align:left;margin-bottom:8px;${st.oper === o ? "border-color:var(--verde);border-width:2px" : ""}" onclick="scegliOper(${i})">
+        <b>${esc(o)}</b> <span class="tenue">· ricevitore ${i + 1} · ${n} sessioni</span></button>`;
+    });
+    h += `<button class="b2" style="width:100%;text-align:left" onclick="scegliOper(-1)"><b>Capo squadra senza ricevitore</b> <span class="tenue">· vedo e compilo tutti i vertici</span></button>`;
+  }
+  h += `<div class="scheda" style="margin-top:14px"><div class="interr" style="border:0"><div><b>Sono anche capo squadra</b><div class="tenue">con il mio ricevitore: vedo e compilo tutte le sessioni e i vertici dei colleghi, cambio la durata della sessione, ricevo tutti gli allarmi di fine sessione; i controlli GDOP a tempo li chiede solo per i miei vertici</div></div>
+    <input type="checkbox" id="o-capo" ${st.capo ? "checked" : ""}></div></div>
+    <p class="tenue" style="margin:10px 4px">Gli operatori vedono lo stato di tutta la sessione, ma aprono e compilano solo i propri vertici.</p>`;
   m.innerHTML = h;
   $("#o-capo").addEventListener("change", (e) => { st.capo = e.target.checked; salvaStato(); testata(); });
+  const en = $("#o-nome");
+  if (en) en.addEventListener("change", () => { NOME = en.value.trim(); scrivi(K_NOME, NOME); presenza(); testata(); });
 }
-window.scegliOper = (i) => { st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); };
+window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); };
+/* squadra e ricevitore: avvisa se lo stesso posto lo usa un altro telefono */
+window.scegliPosto = (sq, ric) => {
+  const en = $("#o-nome"); if (en) { NOME = en.value.trim(); scrivi(K_NOME, NOME); }
+  if (!NOME) { toast("Scrivi il tuo nome"); if (en) en.focus(); return; }
+  const fai = () => { const pr = mioPosto(); if (pr && (pr.sq !== sq || pr.ric !== ric)) lasciaPosto(); st.oper = "#" + sq + "." + ric; presenza(); vai("sessioni", { sess: null }); };
+  const o = OPER[sq + "." + ric];
+  if (o && o.nome && o.dev !== DEV) { chiedi(`<div>Il ricevitore ${ric} di <b>${esc(nomeSq(sq))}</b> lo sta usando <b>${esc(o.nome)}</b> su un altro telefono.</div><div>Lo prendi tu?</div>`, "Lo prendo io", fai); return; }
+  fai();
+};
+function presenza() {
+  const p = mioPosto(); if (!p) return;
+  const x = { key: p.sq + "." + p.ric, nome: NOME, dev: DEV, ts: Date.now() };
+  OPER[x.key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
+}
+function lasciaPosto() {
+  const p = mioPosto(); if (!p) return;
+  const key = p.sq + "." + p.ric, o = OPER[key];
+  if (o && o.dev === DEV) { const x = { key, nome: "", dev: DEV, ts: Date.now() }; OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x }); }
+}
+
+/* ---------------------------------------------------------------- presa in carico delle sessioni (squadre) */
+function sessAttiva(s) { return caricoDi(s) != null && !s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine); }
+window.prendiSess = (sn, sq) => {
+  const s = sessione(sn); if (!s) return;
+  if (sq == null) { const p = mioPosto(); if (!p) return; sq = p.sq; }
+  const q = squadre()[sq];
+  if (s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine)) { toast("Sessione gia' fatta"); return; }
+  if (s.vertici.length > q.ricevitori) { chiedi(`<div><b>${esc(q.nome)}</b> ha ${q.ricevitori} ricevitori: la sessione ${s.n} ne vuole ${s.vertici.length}.</div><div>Non si puo' prendere in carico.</div>`, "Chiudi", () => {}); return; }
+  const fai = () => {
+    const now = Date.now();
+    CARICO[s.n] = { sq, t0: now, ts: now, nome: io() || "Capo squadra" };
+    salvaCar(); invia({ k: "p", s: s.n, ts: now, x: CARICO[s.n] });
+    toast("Sessione " + s.n + " in carico a " + q.nome); disegna();
+  };
+  // vertici in uso in una sessione attiva di un'altra squadra
+  const pv = new Set(s.vertici.map((v) => v.punto)), urti = [];
+  P.sessioni.forEach((x) => { if (x.n !== s.n && sessAttiva(x) && caricoDi(x) !== sq) x.vertici.forEach((v) => { if (pv.has(v.punto)) urti.push(v.punto + " (sessione " + x.n + ", " + nomeSq(caricoDi(x)) + ")"); }); });
+  if (urti.length) { chiedi(`<div><b>Vertici in uso da un'altra squadra:</b></div><div>${urti.map(esc).join("<br>")}</div><div style="margin-top:8px">Prendo lo stesso la sessione ${s.n}?</div>`, "Prendo lo stesso", fai, true); return; }
+  fai();
+};
+window.lasciaSess = (sn) => {
+  const s = sessione(sn); if (!s || caricoDi(s) == null) return;
+  const fai = () => { const now = Date.now(); CARICO[s.n] = { sq: null, t0: 0, ts: now, nome: io() || "Capo squadra" }; salvaCar(); invia({ k: "p", s: s.n, ts: now, x: CARICO[s.n] }); toast("Sessione " + s.n + " libera"); disegna(); };
+  chiedi(`<div>Lascio la sessione ${s.n}${partiti(s) ? " <b>gia' iniziata</b>" : ""}?</div><div class="tenue">Torna libera e la puo' prendere un'altra squadra.</div>`, "Lascia", fai, !!partiti(s));
+};
+function puoLasciare(s) { const p = mioPosto(); return st.capo || !hoRic() || (!!p && caricoDi(s) === p.sq); }
+function avvisoConflitto(sn, vinto) {
+  chiedi(`<div><b>Sessione ${sn}</b>: l'aveva gia' presa <b>${esc(nomeSq(vinto))}</b> prima di voi (eravate senza rete).</div><div>La sessione resta a ${esc(nomeSq(vinto))}: parlatevi prima di misurare.</div>`, "Ho capito", () => {});
+}
+function bloccoCarico(s) {
+  if (!modoSquadre()) return "";
+  const sq = caricoDi(s), p = mioPosto(), c = CARICO[s.n] || {};
+  if (sq == null) {
+    if (vedoTutto() && (st.capo || !p)) return `<div class="avviso" style="margin-top:10px"><b>Sessione libera</b><div class="tenue">assegnala a una squadra</div>
+      <div class="bottoni" style="flex-wrap:wrap">${squadre().map((q, i) => `<button class="b2" onclick="prendiSess(${s.n},${i})">${esc(q.nome)}</button>`).join("")}</div></div>`;
+    return p ? `<div class="avviso" style="margin-top:10px"><b>Sessione libera</b><div class="tenue">la puo' fare qualsiasi squadra</div><button class="b" style="width:100%;margin-top:8px" onclick="prendiSess(${s.n})">Prendi in carico per ${esc(nomeSq(p.sq))}</button></div>` : "";
+  }
+  return `<div class="riga" style="margin-top:10px;gap:8px"><div style="flex:1"><b>In carico a ${esc(nomeSq(sq))}</b><div class="tenue">${c.nome ? "presa da " + esc(c.nome) + (c.t0 ? " alle " + hhmm(c.t0) : "") : ""}</div></div>
+    ${puoLasciare(s) ? `<button class="b2" onclick="lasciaSess(${s.n})">Lascia</button>` : ""}</div>`;
+}
 
 function vSessioni(m) {
   const filtro = st.filtro || "tutte";
-  const lista = P.sessioni.filter((s) => (vedoTutto() ? true : miei(s).length) && (filtro === "tutte" || statoSess(s) === filtro));
+  const lista = P.sessioni.filter((s) => (vedoTutto() || modoSquadre() ? true : miei(s).length) && (filtro === "tutte" || statoSess(s) === filtro));
   let h = `<div class="filtri">${["tutte", "dafare", "corso", "fatta"].map((f) => `<button class="${f === filtro ? "att" : ""}" onclick="filtra('${f}')">${f === "tutte" ? "Tutte" : NOMI_STATO[f]}</button>`).join("")}</div>`;
   let giorno = null;
-  if (!lista.length) h += `<div class="vuoto">Nessuna sessione${filtro !== "tutte" ? " " + NOMI_STATO[filtro] : ""}${st.oper && st.oper !== "*" ? " per " + esc(st.oper) : ""}.</div>`;
+  if (!lista.length) h += `<div class="vuoto">Nessuna sessione${filtro !== "tutte" ? " " + NOMI_STATO[filtro] : ""}${hoRic() && !modoSquadre() ? " per " + esc(io()) : ""}.</div>`;
   lista.forEach((s) => {
     if (s.data !== giorno) { giorno = s.data; h += `<p class="tenue" style="margin:14px 4px 6px;font-weight:600">${esc(s.data || "")}</p>`; }
     const vv = miei(s), stt = statoSess(s);
-    const mio = st.oper && st.oper !== "*" ? vv[0] : null;
-    h += `<div class="scheda" onclick="apriSess(${s.n})" style="cursor:pointer"><div class="riga">
+    const mio = hoRic() ? vv[0] : null, sq = caricoDi(s), mp = mioPosto();
+    const altra = modoSquadre() && !vedoTutto() && sq != null && (!mp || sq !== mp.sq);
+    h += `<div class="scheda" onclick="apriSess(${s.n})" style="cursor:pointer${altra ? ";opacity:.55" : ""}"><div class="riga">
       <div class="num" style="background:${esc(s.colore || "#2F6B4F")}">${s.n}</div>
       <div style="flex:1;min-width:0"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.nome || "Sessione " + s.n)}</div>
       <div class="tenue">${esc(s.inizio)} - ${esc(s.fine)} · ${s.vertici.length} vertici</div></div>
       <span class="stato st-${stt}">${NOMI_STATO[stt]}</span></div>
+      ${modoSquadre() ? `<div style="margin-top:6px">${sq == null ? '<span class="tenue">Libera</span>' : (mp && sq === mp.sq ? "<b>" + esc(nomeSq(sq)) + "</b>" : esc(nomeSq(sq)))}</div>` : ""}
       ${rigaFine(s, true)}
       ${mio ? `<div style="margin-top:8px">Tu: <b>${esc(mio.punto)}</b> <span class="tenue">· ricevitore ${mio.ric} · file ${esc(mio.file)}</span></div>` : ""}
-      ${mio && (s.spostamenti || []).some((x) => x.ric === mio.ric) ? `<div class="tenue" style="margin-top:4px">Spostamento: ${esc(s.spostamenti.find((x) => x.ric === mio.ric).da)} &rarr; ${esc(mio.punto)}</div>` : ""}
+      ${mio && !modoSquadre() && (s.spostamenti || []).some((x) => x.ric === mio.ric) ? `<div class="tenue" style="margin-top:4px">Spostamento: ${esc(s.spostamenti.find((x) => x.ric === mio.ric).da)} &rarr; ${esc(mio.punto)}</div>` : ""}
       </div>`;
   });
   m.innerHTML = h;
 }
 window.filtra = (f) => { st.filtro = f; disegna(); };
-window.apriSess = (n) => vai("dettaglio", { sess: n, punto: null });
+window.apriSess = (n) => {
+  const s = sessione(n), mp = mioPosto();
+  if (modoSquadre() && !vedoTutto() && s && caricoDi(s) != null && (!mp || caricoDi(s) !== mp.sq)) { toast("In carico a " + nomeSq(caricoDi(s))); return; }
+  vai("dettaglio", { sess: n, punto: null });
+};
 
 function vDettaglio(m) {
   const s = sessione(st.sess); if (!s) { vai("sessioni"); return; }
-  const vv = s.vertici, mieiP = miei(s).map((v) => v.punto);
-  if (!st.punto || !vv.some((v) => v.punto === st.punto)) st.punto = (mieiP[0] || vv[0].punto);
+  const vv = s.vertici, mieiP = miei(s).map((v) => v.punto), tutto = vedoTutto();
+  const libera = modoSquadre() && caricoDi(s) == null;
+  if (!tutto && !mieiP.length && !libera) { toast("Questa sessione non ha vertici tuoi"); vai("sessioni", { sess: null }); return; }
+  if (!st.punto || !vv.some((v) => v.punto === st.punto) || (!tutto && !mieiP.includes(st.punto))) st.punto = (mieiP[0] || vv[0].punto);
   const v = vv.find((x) => x.punto === st.punto), p = punto(v.punto), r = reg(s.n, v.punto);
   let h = `<button class="b2" onclick="vai('sessioni',{sess:null})" style="margin-bottom:10px">&larr; Sessioni</button>
     <div class="scheda"><div class="riga"><div class="num" style="background:${esc(s.colore)}">${s.n}</div>
     <div style="flex:1"><div class="grande">${esc(nomeSess(s))}</div><div class="tenue">${esc(s.data)} · previsto ${esc(s.inizio)} - ${esc(s.fine)} · durata ${durata()} min</div></div></div>
     <table style="margin-top:8px"><tr><th>Ric.</th><th>Vertice</th><th>Operatore</th><th>Stato</th></tr>
-    ${vv.map((x) => { const rr = REG[s.n + "|" + x.punto] || {}; return `<tr onclick="scegliP(${js(x.punto)})" style="${x.punto === st.punto ? "background:#EEF5F0" : ""}${mieiP.includes(x.punto) && st.oper !== "*" ? ";font-weight:700" : ""}">
-      <td>${x.ric}</td><td>${esc(x.punto)}${x.noto ? ' <span class="tenue">(noto)</span>' : ""}</td><td>${esc(x.operatore)}</td>
+    ${vv.map((x) => { const rr = REG[s.n + "|" + x.punto] || {}; return `<tr ${tutto || mieiP.includes(x.punto) ? `onclick="scegliP(${js(x.punto)})" style="cursor:pointer;` : `style="color:var(--tenue);`}${x.punto === st.punto ? "background:#EEF5F0" : ""}${mieiP.includes(x.punto) && hoRic() ? ";font-weight:700" : ""}">
+      <td>${x.ric}</td><td>${esc(x.punto)}${x.noto ? ' <span class="tenue">(noto)</span>' : ""}</td><td>${esc(nomeOpV(s, x))}</td>
       <td>${rr.fine ? "&#10003; " + esc(rr.fine) : rr.inizio ? "dalle " + esc(rr.inizio) : rr.pronto_ts ? '<span style="color:var(--verde);font-weight:700">pronto ' + hhmm(rr.pronto_ts) + "</span>" : '<span class="tenue">in attesa</span>'}</td></tr>`; }).join("")}
     </table>
+    ${bloccoCarico(s)}
     ${rigaFine(s, false)}
     <div class="tenue" style="margin-top:8px">Basi: ${(s.basi || []).map((b) => esc(b[0] + " - " + b[1])).join(", ")}</div>
-    ${(s.spostamenti || []).length ? `<div class="tenue" style="margin-top:4px">Spostamenti: ${s.spostamenti.map((x) => "R" + x.ric + " " + esc(x.da) + " &rarr; " + esc(x.a)).join(", ")}</div>` : ""}
+    ${(s.spostamenti || []).length && !modoSquadre() ? `<div class="tenue" style="margin-top:4px">Spostamenti: ${s.spostamenti.map((x) => "R" + x.ric + " " + esc(x.da) + " &rarr; " + esc(x.a)).join(", ")}</div>` : ""}
     </div>`;
-  h += `<div class="scheda mio"><div class="grande">${esc(v.punto)} <span class="tenue" style="font-weight:400">· ricevitore ${v.ric} · ${esc(v.operatore || "")}</span></div>
+  if ((!tutto && !mieiP.length) || libera) { m.innerHTML = h; return; }   // sessione libera: prima la presa in carico
+  h += `<div class="scheda mio"><div class="grande">${esc(v.punto)} <span class="tenue" style="font-weight:400">· ricevitore ${v.ric}${nomeOpV(s, v) ? " · " + esc(nomeOpV(s, v)) : ""}</span></div>
     <div class="tenue">Nome del file: <b style="color:var(--testo)">${esc(v.file)}</b></div>
     ${p && p.q != null ? `<div class="tenue">Quota ${Number(p.q).toFixed(2).replace(".", ",")} m</div>` : ""}`;
   if (p && p.lat != null) {
@@ -518,7 +672,7 @@ function vDettaglio(m) {
   const n1 = (x) => x == null ? "" : String(x).replace(".", ",");
   h += `<div class="scheda"><div class="riga"><div style="flex:1"><b>Controlli GDOP</b><div class="tenue">${IMP.gdop_min > 0 ? "ogni " + IMP.gdop_min + " min, soglia " + n1(IMP.gdop_soglia) : "a tempo non attivi (Registro &gt; Impostazioni)"}</div></div>
     <button class="b2" onclick="chiediGdop(${s.n},${js(v.punto)},0,Date.now())">Controllo ora</button></div>
-    ${sa ? `<div class="avviso" style="margin:8px 0 0">Controllo n. ${sa.k} delle ${hhmm(sa.prev)} da fare${v.operatore !== st.oper ? " (" + esc(v.operatore) + ")" : ""} <button class="b2" style="margin-left:6px;padding:6px 10px" onclick="chiediGdop(${s.n},${js(v.punto)},${sa.k},${sa.prev})">Inserisci</button></div>` : ""}
+    ${sa ? `<div class="avviso" style="margin:8px 0 0">Controllo n. ${sa.k} delle ${hhmm(sa.prev)} da fare${!eMioV(s, v) ? " (" + esc(nomeOpV(s, v)) + ")" : ""} <button class="b2" style="margin-left:6px;padding:6px 10px" onclick="chiediGdop(${s.n},${js(v.punto)},${sa.k},${sa.prev})">Inserisci</button></div>` : ""}
     ${r.senza_ctrl ? `<div class="avviso" style="margin:8px 0 0">Controller non disponibile dalle ${hhmm(r.senza_ctrl.da)} (${esc(r.senza_ctrl.motivo || "")}) <button class="b2" style="margin-left:6px;padding:6px 10px" onclick="senzaController(${s.n},${js(v.punto)},false)">Di nuovo disponibile</button></div>`
       : `<div class="bottoni"><button class="b2" onclick="senzaController(${s.n},${js(v.punto)},true)">Controller non disponibile</button></div>`}
     ${cc.length ? `<table style="margin-top:6px"><tr><th>Previsto</th><th>Fatto</th><th>GDOP</th><th>Sat.</th><th>Esito</th></tr>${cc.map((c) => `<tr ${c.esito === "non eseguito" ? `onclick="chiediGdop(${s.n},${js(v.punto)},${c.n},${c._t})" style="cursor:pointer"` : ""}><td>${esc(c.previsto)}</td><td>${esc(c.eseguito)}${c.inserito_da && c.inserito_da !== c.operatore ? '<div class="tenue">da ' + esc(c.inserito_da) + "</div>" : ""}</td><td>${n1(c.gdop)}</td><td>${c.satelliti != null ? c.satelliti : ""}</td><td class="${classeEsito(c.esito)}">${esc(c.esito)}${c.esito === "non eseguito" ? ' <span class="tenue">(tocca per inserirlo)</span>' : c.motivo ? '<div class="tenue">' + esc(c.motivo) + "</div>" : ""}</td></tr>`).join("")}</table>` : `<div class="tenue" style="margin-top:6px">Nessun controllo.</div>`}</div>`;
@@ -544,7 +698,7 @@ function vDettaglio(m) {
       if (fin !== (x.fine || "")) { x.fin_ts = fin ? tsDa(x.data || s.data, fin) : null; if (x.fin_ts && x.ini_ts && x.fin_ts < x.ini_ts) x.fin_ts += 86400000; x.fine = fin; }
     }
     if (campo === "note") x.note = eN.value;
-    if (!x.operatore) x.operatore = v.operatore;
+    firma(x, s, v);
     registrato(s, v.punto, p0);
   };
   ["hant", "ini", "fin", "note"].forEach((id) => $("#" + id).addEventListener("change", () => salva(id)));
@@ -560,7 +714,7 @@ function vDettaglio(m) {
     if (x.pronto_ts) { chiedi("Annullo il Pronto di questo vertice?", "Annulla Pronto", () => { const y = reg(s.n, v.punto), p0 = snap(y); delete y.pronto_ts; registrato(s, v.punto, p0); disegna(); }); return; }
     const hv = $("#hant").value.replace(",", ".").trim();
     if (hv === "" || isNaN(Number(hv))) { toast("Scrivi l'altezza d'antenna"); $("#hant").focus(); return; }
-    const p0 = snap(x); x.hant = Number(hv); x.pronto_ts = Date.now(); if (!x.operatore) x.operatore = v.operatore;
+    const p0 = snap(x); x.hant = Number(hv); x.pronto_ts = Date.now(); firma(x, s, v);
     registrato(s, v.punto, p0); toast("Pronto segnato"); disegna();
   });
   $("#b-ini").addEventListener("click", () => {
@@ -599,7 +753,7 @@ function vDettaglio(m) {
   mostraFoto(s.n, v.punto);
   if (p && p.lat != null) { avviaGps(); aggBussola(); }
 }
-window.scegliP = (nome) => { st.punto = nome; salvaStato(); disegna(); };
+window.scegliP = (nome) => { if (!puoAprire(st.sess, nome)) { toast("Solo il capo squadra apre i vertici dei colleghi"); return; } st.punto = nome; salvaStato(); disegna(); };
 
 /* ---------------------------------------------------------------- GPS e bussola */
 function avviaGps() {
@@ -679,7 +833,7 @@ function vSchema(m) {
   const su = (e) => {
     if (base && !base.mosso && ptr.size === 1) {
       const t = e.target.closest && e.target.closest("[data-p]");
-      if (t) { const p = t.dataset.p, s = P.sessioni.find((x) => (st.sess ? x.n === st.sess : true) && x.vertici.some((v) => v.punto === p)); if (s) vai("dettaglio", { sess: s.n, punto: p }); }
+      if (t) { const p = t.dataset.p, s = P.sessioni.find((x) => (st.sess ? x.n === st.sess : true) && x.vertici.some((v) => v.punto === p) && puoAprire(x.n, p)); if (s) vai("dettaglio", { sess: s.n, punto: p }); else toast("Solo il capo squadra apre i vertici dei colleghi"); }
     }
     ptr.delete(e.pointerId); base = ptr.size ? { vb: vb.slice(), ptr: new Map(ptr), mosso: true } : null;
   };
@@ -712,7 +866,7 @@ function schemaDisegna() {
   pp.forEach((p) => {
     const c = pt[p.nome]; if (!c) return;
     const f = (occ && !occ.has(p.nome)) ? 0.45 : 1;
-    if (mieiS.has(p.nome) && st.oper && st.oper !== "*") h += `<circle cx="${c[0]}" cy="${c[1]}" r="${9 * u}" fill="none" stroke="#1E7BC4" stroke-width="${2.2 * u}"/>`;
+    if (mieiS.has(p.nome) && hoRic()) h += `<circle cx="${c[0]}" cy="${c[1]}" r="${9 * u}" fill="none" stroke="#1E7BC4" stroke-width="${2.2 * u}"/>`;
     h += `<g data-p="${esc(p.nome)}" opacity="${f}">` + (p.noto
       ? `<path d="M${c[0]} ${c[1] - 6 * u} L${c[0] + 5.2 * u} ${c[1] + 3 * u} L${c[0] - 5.2 * u} ${c[1] + 3 * u} Z" fill="#DCE9E1" stroke="#2F6B4F" stroke-width="${1.4 * u}"/>`
       : `<circle cx="${c[0]}" cy="${c[1]}" r="${3.8 * u}" fill="#E8892B" stroke="#26352E" stroke-width="${u}"/>`)
@@ -789,7 +943,7 @@ async function ricevi() {
       if (m && m.v === 1 && m.d !== DEV && applica(m)) cambia = true;
     });
     scrivi(K_SYNC + prog, SYNC); segnaLinea(true);
-    if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); aggiornaVista(); }
+    if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
   } catch (e) { segnaLinea(false); } finally { ricevi.in = false; }
 }
 function applica(m) {
@@ -813,17 +967,35 @@ function applica(m) {
     CTRL[m.x.id] = Object.assign({}, m.x, { ts: m.ts || 0, da: m.d });
     return true;
   }
-  if (m.k === "i" && m.x) {
-    if ((IMP.ts || 0) >= (m.ts || 0)) return false;
-    ["durata", "gdop_min", "gdop_soglia"].forEach((k) => { if (m.x[k] != null) IMP[k] = m.x[k]; });
-    IMP.ts = m.ts;
+  if (m.k === "p" && m.s != null && m.x) {
+    const cur = CARICO[m.s] || { sq: null, t0: 0, ts: 0 }, x = m.x;
+    if ((x.ts || 0) <= (cur.ts || 0)) return false;
+    if (cur.sq != null && x.sq != null && cur.sq !== x.sq) {
+      // due squadre sulla stessa sessione (senza rete): resta la presa in carico piu' vecchia
+      if (cur.t0 && (x.t0 || 0) > cur.t0) { const now = Date.now(); CARICO[m.s] = Object.assign({}, cur, { ts: now }); invia({ k: "p", s: m.s, ts: now, x: CARICO[m.s] }); return true; }
+      const p = mioPosto(); if (p && cur.sq === p.sq) setTimeout(() => avvisoConflitto(m.s, x.sq), 50);
+    }
+    CARICO[m.s] = { sq: x.sq != null ? x.sq : null, t0: x.t0 || 0, ts: x.ts, nome: x.nome || "" };
     return true;
+  }
+  if (m.k === "o" && m.x && m.x.key) {
+    const cur = OPER[m.x.key];
+    if (cur && (cur.ts || 0) >= (m.x.ts || 0)) return false;
+    OPER[m.x.key] = { key: m.x.key, nome: m.x.nome || "", dev: m.x.dev || m.d, ts: m.x.ts || 0 };
+    return true;
+  }
+  if (m.k === "i" && m.x) {
+    let c = false;
+    if ((m.ts || 0) > (IMP.ts || 0)) { ["gdop_min", "gdop_soglia"].forEach((k) => { if (m.x[k] != null) IMP[k] = m.x[k]; }); IMP.ts = m.ts; c = true; }
+    // la durata passa solo se l'ha cambiata un capo squadra (dur_ts); le versioni fino alla 2.4 la mandavano senza: si ignora
+    if (m.x.dur_ts && m.x.durata != null && m.x.dur_ts > (IMP.dur_ts || 0)) { IMP.durata = Math.max(1, Math.round(Number(m.x.durata) || durataFile())); IMP.dur_ts = m.x.dur_ts; c = true; }
+    return c;
   }
   return false;
 }
 /* gruppi di campi di un vertice: ognuno con la sua ora di modifica, cosi' due telefoni che cambiano campi
    diversi dello stesso vertice (anche senza rete) non si cancellano a vicenda */
-const GRUPPI = { ini: ["inizio", "ini_ts", "data"], fin: ["fine", "fin_ts"], hant: ["hant"], tipoh: ["tipoh"], note: ["note"], op: ["operatore"], sc: ["senza_ctrl"], pr: ["pronto_ts"] };
+const GRUPPI = { ini: ["inizio", "ini_ts", "data"], fin: ["fine", "fin_ts"], hant: ["hant"], tipoh: ["tipoh"], note: ["note"], op: ["operatore", "squadra"], sc: ["senza_ctrl"], pr: ["pronto_ts"] };
 function snap(x) { const o = { __snap: 1 }; for (const g in GRUPPI) o[g] = JSON.stringify(GRUPPI[g].map((f) => x[f] == null ? null : x[f])); return o; }
 function msgVertice(sn, nomeP, x) {
   const y = { t: Object.assign({}, x.t || {}) };
@@ -843,7 +1015,11 @@ function registrato(s, nomeP, p0) {
   invia(msgVertice(s.n, nomeP, x));
 }
 function inviaCtrl(c) { invia({ k: "c", ts: c.ts, x: Object.assign({}, c, { da: undefined }) }); }
-function inviaImp() { invia({ k: "i", ts: IMP.ts, x: { durata: IMP.durata, gdop_min: IMP.gdop_min, gdop_soglia: IMP.gdop_soglia } }); }
+function inviaImp() {
+  const x = { gdop_min: IMP.gdop_min, gdop_soglia: IMP.gdop_soglia };
+  if (IMP.dur_ts) { x.durata = IMP.durata; x.dur_ts = IMP.dur_ts; }
+  invia({ k: "i", ts: IMP.ts || 0, x });
+}
 /* all'apertura: se da 6 ore non li ha rimandati, rimanda i propri dati (il canale li tiene 12 ore) */
 function rimandaPropri() {
   if (!IMP.condividi || Date.now() - (SYNC.inviato || 0) < 6 * 3600000) return;
@@ -855,7 +1031,9 @@ function rimandaPropri() {
     invia(msgVertice(Number(k.slice(0, i)), k.slice(i + 1), x));
   });
   Object.values(CTRL).forEach((c) => inviaCtrl(c));
-  if (IMP.ts) inviaImp();   // durata e controlli GDOP: anche a chi apre il file dopo 12 ore
+  if (IMP.ts || IMP.dur_ts) inviaImp();
+  Object.keys(CARICO).forEach((n) => { if (CARICO[n] && CARICO[n].ts) invia({ k: "p", s: Number(n), ts: CARICO[n].ts, x: CARICO[n] }); });
+  Object.values(OPER).forEach((o) => { if (o && o.dev === DEV) invia({ k: "o", ts: o.ts, x: o }); });   // durata e controlli GDOP: anche a chi apre il file dopo 12 ore
   SYNC.inviato = Date.now(); scrivi(K_SYNC + st.prog, SYNC);
 }
 function avviaCondivisione() { inLinea = null; rimandaPropri(); svuota(); ricevi(); }
@@ -863,7 +1041,7 @@ function aggiornaVista() {
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || document.querySelector(".dialogo")) { aggiornaVista.dopo = true; return; }
   aggiornaVista.dopo = false;
-  if (["sessioni", "dettaglio", "registro"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
+  if (["sessioni", "dettaglio", "registro", "operatore"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
 setInterval(() => { ricevi(); svuota(); if (aggiornaVista.dopo) aggiornaVista(); }, 15000);
 window.addEventListener("online", () => { svuota(); ricevi(); });
@@ -887,7 +1065,7 @@ function contoRovescia(f) {
   return "tra " + (mm >= 60 ? Math.floor(mm / 60) + " h " + (mm % 60) + " min" : mm + ":" + String(ss).padStart(2, "0"));
 }
 function pronti(s) { return s.vertici.filter((v) => { const r = REG[s.n + "|" + v.punto] || {}; return r.pronto_ts || iniTs(s, r); }).length; }
-function attesi(s) { return s.vertici.filter((v) => { const r = REG[s.n + "|" + v.punto] || {}; return !r.pronto_ts && !iniTs(s, r); }).map((v) => v.punto + (v.operatore ? " (" + v.operatore + ")" : "")).join(", "); }
+function attesi(s) { return s.vertici.filter((v) => { const r = REG[s.n + "|" + v.punto] || {}; return !r.pronto_ts && !iniTs(s, r); }).map((v) => v.punto + (nomeOpV(s, v) ? " (" + nomeOpV(s, v) + ")" : "")).join(", "); }
 function trS(t) { return t; }
 function rigaFine(s, breve) {
   const n = s.vertici.length, pa = partiti(s), fi = finiti(s);
@@ -903,7 +1081,7 @@ function rigaFine(s, breve) {
   return `<div class="fineprev ${f <= Date.now() ? "scaduta" : ""}" data-f="${f}"><b>Fine sessione alle ${hhmm(f)}</b> · <span class="cd">${contoRovescia(f)}</span>
     ${breve ? "" : `<div class="tenue">tutti i ${n} ricevitori partiti · ultimo alle ${hhmm(f - durata() * 60000)} + ${durata()} min${fi ? " · " + fi + " gia' chiusi" : ""}</div>`}</div>`;
 }
-function interessa(s) { return vedoTutto() || s.vertici.some((v) => v.operatore === st.oper); }
+function interessa(s) { return vedoTutto() || s.vertici.some((v) => eMioV(s, v)); }
 /* avviso a telefono bloccato: messaggio programmato sul canale degli avvisi (app ntfy), lo manda chi fa partire l'ultimo ricevitore */
 function avvisoFine(s) {
   const f = finePrevista(s);
@@ -939,7 +1117,7 @@ function notifica(titolo, testo, tag) {
 function chiediPermessi() { sbloccaAudio(); try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {} }
 let suona = null;
 function allarmeFine(s, f) {
-  const mio = st.oper && st.oper !== "*" ? s.vertici.find((v) => v.operatore === st.oper && !(REG[s.n + "|" + v.punto] || {}).fine) : null;
+  const mio = hoRic() ? s.vertici.find((v) => eMioV(s, v) && !(REG[s.n + "|" + v.punto] || {}).fine) : null;
   notifica("Fine sessione " + s.n, "Alle " + hhmm(f) + ": ferma il ricevitore" + (mio ? " su " + mio.punto : "") + " e premi Fine ora.", "fine" + s.n);
   vibra([800, 300, 800, 300, 800, 300, 800]);
   let n = 0; clearInterval(suona); bip(6, true); suona = setInterval(() => { bip(6, true); vibra([800, 300, 800]); if (++n >= 20) clearInterval(suona); }, 3000);
@@ -958,7 +1136,7 @@ function allarmeFine(s, f) {
   document.body.appendChild(d);
 }
 function allarmePronti(s) {
-  const mio = st.oper && st.oper !== "*" ? s.vertici.find((v) => v.operatore === st.oper) : null;
+  const mio = hoRic() ? s.vertici.find((v) => eMioV(s, v)) : null;
   notifica("Tutti pronti · Sessione " + s.n, "Avvia la registrazione sul ricevitore e premi Inizio ora (VIA).", "pronti" + s.n);
   vibra([500, 200, 500, 200, 500]); bip(4, false);
   document.querySelectorAll(".dialogo.allarme").forEach((d) => d.remove());
@@ -1011,7 +1189,7 @@ setInterval(controllaTempi, 2000);
 
 /* ---------------------------------------------------------------- controlli GDOP a tempo
    Il telefono non legge il ricevitore: ogni N minuti dall'inizio chiede all'operatore il GDOP letto sul
-   controller (e, se vuole, PDOP e satelliti). I controlli saltati restano nel registro come "non eseguito". */
+   controller (e, se vuole, i satelliti). I controlli saltati restano nel registro come "non eseguito". */
 const RINVII = {};
 const MOTIVI = ["controller spento o scarico", "controller non disponibile", "senza collegamento al ricevitore", "altro"];
 function ctrlId(sn, p, k) { return sn + "|" + p + "|" + k; }
@@ -1028,9 +1206,9 @@ function slotAttuale(s, v, now) {
   return { k, prev };
 }
 function controlloGdop(now) {
-  if (!io() || document.querySelector(".dialogo")) return;
+  if (!hoRic() || document.querySelector(".dialogo")) return;
   for (const s of P.sessioni) for (const v of s.vertici) {
-    if (v.operatore !== st.oper) continue;            // a tempo solo per i vertici miei
+    if (!eMioV(s, v)) continue;            // a tempo solo per i vertici miei
     const x = slotAttuale(s, v, now); if (!x) continue;
     const id = ctrlId(s.n, v.punto, x.k);
     if (RINVII[id] && RINVII[id] > now) continue;
@@ -1042,16 +1220,15 @@ window.chiediGdop = (sn, nomeP, k, prev) => {
   const s = sessione(sn); if (!s) return;
   const v = s.vertici.find((x) => x.punto === nomeP);
   const id = k ? ctrlId(sn, nomeP, k) : ctrlId(sn, nomeP, "m" + Date.now());
-  const mioV = v && v.operatore === st.oper;
+  const mioV = v && eMioV(s, v);
   const auto = k && mioV && Date.now() - prev < 90000;
   if (auto) { bip(3, false); vibra([300, 150, 300]); notifica("Controllo GDOP", "Sessione " + sn + ", " + nomeP + ": leggi il GDOP sul ricevitore.", "gdop"); }
   const d = document.createElement("div"); d.className = "dialogo gdop";
   d.innerHTML = `<div class="box"><div class="grande">Controllo GDOP</div>
-    <div class="tenue">Sessione ${sn} · ${esc(nomeP)}${v && !mioV ? " (" + esc(v.operatore) + ")" : ""}${k ? " · controllo n. " + k + " delle " + hhmm(prev) : " · controllo in piu'"}</div>
+    <div class="tenue">Sessione ${sn} · ${esc(nomeP)}${v && !mioV ? " (" + esc(nomeOpV(s, v)) + ")" : ""}${k ? " · controllo n. " + k + " delle " + hhmm(prev) : " · controllo in piu'"}</div>
     <div class="interr" style="border:0;padding-bottom:0"><div>Controller non disponibile</div><input type="checkbox" id="g-senza"></div>
     <div id="g-con"><div class="riga" style="gap:8px">
       <div style="flex:1"><label class="campo">GDOP</label><input type="number" inputmode="decimal" step="0.1" id="g-gdop"></div>
-      <div style="flex:1"><label class="campo">PDOP (se c'e')</label><input type="number" inputmode="decimal" step="0.1" id="g-pdop"></div>
       <div style="flex:1"><label class="campo">Satelliti</label><input type="number" inputmode="numeric" step="1" id="g-sat"></div></div></div>
     <div id="g-no" hidden><label class="campo">Motivo</label><select id="g-mot">${MOTIVI.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("")}</select>
       <div class="interr" style="border:0"><div>Anche per i prossimi controlli di questo vertice<div class="tenue">non li chiede piu' e nel registro risultano "non verificabile"</div></div><input type="checkbox" id="g-tutti"></div></div>
@@ -1065,8 +1242,8 @@ window.chiediGdop = (sn, nomeP, k, prev) => {
       const senza = $("#g-senza").checked, g = senza ? null : num("#g-gdop");
       if (!senza && (g == null || !(g > 0))) { toast("Scrivi il GDOP, oppure spunta Controller non disponibile"); $("#g-gdop").focus(); return; }
       const t = Date.now();
-      const c = { id, sessione: sn, punto: nomeP, operatore: (v && v.operatore) || "", inserito_da: io() || "Tutti", n: k || null,
-        previsto_ts: k ? prev : null, ts_misura: t, gdop: g, pdop: senza ? null : num("#g-pdop"), satelliti: senza ? null : num("#g-sat"),
+      const c = { id, sessione: sn, punto: nomeP, operatore: (v && nomeOpV(s, v)) || "", squadra: caricoDi(s) != null ? nomeSq(caricoDi(s)) : "", inserito_da: io() || "Capo squadra", n: k || null,
+        previsto_ts: k ? prev : null, ts_misura: t, gdop: g, satelliti: senza ? null : num("#g-sat"),
         senza: senza ? $("#g-mot").value : "", nota: $("#g-nota").value.trim(), soglia: Number(IMP.gdop_soglia) || null, intervallo: k ? IMP.gdop_min : null, ts: t, da: DEV };
       CTRL[id] = c; salvaCtrl(); inviaCtrl(c);
       if (senza && $("#g-tutti").checked) {
@@ -1105,9 +1282,9 @@ function righeControlli() {
   const N = IMP.gdop_min > 0 ? IMP.gdop_min * 60000 : 0;
   Object.values(CTRL).forEach((c) => {
     visti.add(c.id);
-    out.push({ sessione: c.sessione, punto: c.punto, operatore: c.operatore || "", inserito_da: c.inserito_da || c.operatore || "", n: c.n || "extra",
+    out.push({ sessione: c.sessione, punto: c.punto, squadra: c.squadra || "", operatore: c.operatore || "", inserito_da: c.inserito_da || c.operatore || "", n: c.n || "extra",
       previsto: c.previsto_ts ? hhmm(c.previsto_ts) : "", eseguito: hhmm(c.ts_misura), ritardo_min: c.previsto_ts ? Math.max(0, Math.round((c.ts_misura - c.previsto_ts) / 60000)) : "",
-      gdop: c.gdop, pdop: c.pdop, satelliti: c.satelliti, soglia: c.soglia, esito: esitoCtrl(c), motivo: c.senza || "", nota: c.nota || "", _t: c.previsto_ts || c.ts_misura });
+      gdop: c.gdop, satelliti: c.satelliti, soglia: c.soglia, esito: esitoCtrl(c), motivo: c.senza || "", nota: c.nota || "", _t: c.previsto_ts || c.ts_misura });
   });
   if (N) P.sessioni.forEach((s) => s.vertici.forEach((v) => {
     const r = REG[s.n + "|" + v.punto], ini = iniTs(s, r); if (!ini) return;
@@ -1117,8 +1294,8 @@ function righeControlli() {
       const id = ctrlId(s.n, v.punto, k), prev = ini + k * N; if (visti.has(id)) continue;
       const sc = r.senza_ctrl && prev >= (r.senza_ctrl.da || 0);
       if (!sc && !fine && now - prev <= N) continue;    // e' il controllo di adesso: c'e' ancora tempo
-      out.push({ sessione: s.n, punto: v.punto, operatore: (r && r.operatore) || v.operatore || "", inserito_da: "", n: k, previsto: hhmm(prev), eseguito: "", ritardo_min: "",
-        gdop: null, pdop: null, satelliti: null, soglia: Number(IMP.gdop_soglia) || null, esito: sc ? "non verificabile" : "non eseguito", motivo: sc ? r.senza_ctrl.motivo || "" : "", nota: "", _t: prev });
+      out.push({ sessione: s.n, punto: v.punto, squadra: (r && r.squadra) || (caricoDi(s) != null ? nomeSq(caricoDi(s)) : ""), operatore: (r && r.operatore) || nomeOpV(s, v), inserito_da: "", n: k, previsto: hhmm(prev), eseguito: "", ritardo_min: "",
+        gdop: null, satelliti: null, soglia: Number(IMP.gdop_soglia) || null, esito: sc ? "non verificabile" : "non eseguito", motivo: sc ? r.senza_ctrl.motivo || "" : "", nota: "", _t: prev });
     }
   }));
   return out.sort((a, b) => a.sessione - b.sessione || String(a.punto).localeCompare(String(b.punto)) || a._t - b._t);
@@ -1185,7 +1362,7 @@ function righeRegistro() {
       const r = REG[s.n + "|" + v.punto]; if (!r || (!r.inizio && !r.fine && r.hant == null && !r.note && !r.pronto_ts)) return;
       const cc = Object.values(CTRL).filter((c) => c.sessione === s.n && c.punto === v.punto);
       const ini = iniTs(s, r), fin = r.fin_ts || (r.fine ? tsDa(r.data || s.data, r.fine) : null);
-      out.push({ sessione: s.n, nome_sessione: s.nome || "", data: r.data || s.data || "", punto: v.punto, ricevitore: v.ric, operatore: r.operatore || v.operatore || "",
+      out.push({ sessione: s.n, nome_sessione: s.nome || "", data: r.data || s.data || "", punto: v.punto, ricevitore: v.ric, squadra: r.squadra || (caricoDi(s) != null ? nomeSq(caricoDi(s)) : ""), operatore: r.operatore || nomeOpV(s, v),
         file: v.file, h_antenna: r.hant, tipo_altezza: r.tipoh || "verticale", pronto: r.pronto_ts ? hhmm(r.pronto_ts) : "", inizio: r.inizio || "", fine: r.fine || "",
         durata_min: ini && fin ? Math.round((fin - ini) / 60000) : null, fine_sessione_calcolata: fp ? hhmm(fp) : "",
         inizio_previsto: s.inizio, fine_previsto: s.fine, controlli_gdop: cc.length, gdop_max: cc.some((c) => c.gdop != null) ? Math.max(...cc.filter((c) => c.gdop != null).map((c) => c.gdop)) : null, note: r.note || "" });
@@ -1203,7 +1380,7 @@ function vRegistro(m) {
   h += vImpostazioni();
   if (!rr.length) h += `<div class="vuoto">Ancora nessun vertice registrato.</div>`;
   else h += `<div class="scheda" style="overflow-x:auto"><b>Vertici</b><table><tr><th>S.</th><th>Vertice</th><th>H ant. (m)</th><th>Inizio</th><th>Fine</th><th>Note</th></tr>
-    ${rr.map((x) => `<tr onclick="vai('dettaglio',{sess:${x.sessione},punto:${js(x.punto)}})"><td>${x.sessione}</td><td><b>${esc(x.punto)}</b><div class="tenue">${esc(x.operatore)}</div></td>
+    ${rr.map((x) => `<tr ${puoAprire(x.sessione, x.punto) ? `onclick="vai('dettaglio',{sess:${x.sessione},punto:${js(x.punto)}})" style="cursor:pointer"` : ""}><td>${x.sessione}</td><td><b>${esc(x.punto)}</b><div class="tenue">${esc(x.operatore)}${x.squadra ? " · " + esc(x.squadra) : ""}</div></td>
       <td>${x.h_antenna != null ? x.h_antenna.toFixed(3).replace(".", ",") : '<span style="color:var(--rosso)">manca</span>'}</td><td>${esc(x.inizio)}</td><td>${esc(x.fine)}</td><td class="tenue nt">${esc(x.note)}</td></tr>`).join("")}</table></div>`;
   if (cc.length) h += `<div class="scheda" style="overflow-x:auto"><b>Controlli GDOP</b> <span class="tenue">· ${nOk} ok · ${nF} oltre soglia · ${nN} non eseguiti · ${nV} non verificabili</span>
     <table><tr><th>S.</th><th>Vertice</th><th>Prev.</th><th>Fatto</th><th>GDOP</th><th>Sat.</th><th>Esito</th></tr>
@@ -1215,19 +1392,23 @@ function vImpostazioni() {
   const n = (x) => String(x == null ? "" : x).replace(".", ",");
   return `<div class="scheda"><b>Impostazioni della campagna</b>
     <div class="interr"><div>Stato condiviso tra i telefoni<div class="tenue">${IMP.condividi ? (inLinea ? "in linea" : "non in linea: i dati partono quando torna internet") + (OUT.length ? " · " + OUT.length + " da inviare" : "") : "spento: i dati restano solo qui"}</div></div><input type="checkbox" id="i-cond" ${IMP.condividi ? "checked" : ""}></div>
-    <div class="interr"><div>Durata della sessione (min)<div class="tenue">fine = ultimo ricevitore partito + durata</div></div><input type="number" inputmode="numeric" id="i-dur" value="${n(IMP.durata)}"></div>
+    ${vedoTutto() ? `<div class="interr"><div>Durata della sessione (min)<div class="tenue">fine = ultimo ricevitore partito + durata · dal file: ${durataFile()} min${IMP.dur_ts ? ` · <a class="link" href="#" id="i-durfile">torna a quella del file</a>` : ""}</div></div><input type="number" inputmode="numeric" id="i-dur" value="${n(durata())}"></div>`
+      : `<div class="interr"><div>Durata della sessione<div class="tenue">${IMP.dur_ts ? "cambiata dal capo squadra" : "dal file delle sessioni"} · la cambia solo il capo squadra</div></div><b>${durata()} min</b></div>`}
     <div class="interr"><div>Controllo GDOP ogni (min)<div class="tenue">0 = nessun controllo a tempo</div></div><input type="number" inputmode="numeric" id="i-gmin" value="${n(IMP.gdop_min)}"></div>
     <div class="interr"><div>Soglia GDOP<div class="tenue">oltre: avviso e "oltre soglia" nel registro</div></div><input type="number" inputmode="decimal" step="0.1" id="i-gsog" value="${n(IMP.gdop_soglia)}"></div>
     <div class="interr"><div>Suono degli allarmi</div><input type="checkbox" id="i-suono" ${IMP.suono ? "checked" : ""}></div>
     <div class="interr"><div>Schermo acceso durante le sessioni<div class="tenue">a schermo spento l'app non puo' suonare</div></div><input type="checkbox" id="i-schermo" ${IMP.schermo ? "checked" : ""}></div>
     <div class="bottoni"><button class="b2" id="i-prova">Prova allarme</button></div>
-    <div class="tenue" style="margin-top:8px">Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni.${IMP.condividi ? `<br>Allarme anche a telefono bloccato: installa l'app <b>ntfy</b> e iscriviti all'argomento <b style="word-break:break-all">${esc(CANALE)}-avvisi</b> <a class="link" href="#" id="i-copia">copia</a>` : ""}</div></div>`;
+    <div class="tenue" style="margin-top:8px">Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni. La durata la cambia solo il capo squadra.${IMP.condividi ? `<br>Allarme anche a telefono bloccato: installa l'app <b>ntfy</b> e iscriviti all'argomento <b style="word-break:break-all">${esc(CANALE)}-avvisi</b> <a class="link" href="#" id="i-copia">copia</a>` : ""}</div></div>`;
 }
 function collegaImpostazioni() {
   const num = (id, d) => { const t = $(id).value.replace(",", ".").trim(); const x = Number(t); return t === "" || !isFinite(x) ? d : x; };
   const comuni = () => { IMP.ts = Date.now(); salvaImp(); inviaImp(); disegna(); };
   $("#i-cond").addEventListener("change", (e) => { IMP.condividi = e.target.checked; salvaImp(); if (IMP.condividi) avviaCondivisione(); testata(); disegna(); });
-  $("#i-dur").addEventListener("change", () => { IMP.durata = Math.max(1, Math.round(num("#i-dur", IMP.durata))); comuni(); });
+  const dd = $("#i-dur");
+  if (dd) dd.addEventListener("change", () => { IMP.durata = Math.max(1, Math.round(num("#i-dur", durata()))); IMP.dur_ts = Date.now(); salvaImp(); inviaImp(); disegna(); });
+  const df = $("#i-durfile");
+  if (df) df.addEventListener("click", (e) => { e.preventDefault(); IMP.durata = durataFile(); IMP.dur_ts = Date.now(); salvaImp(); inviaImp(); disegna(); });
   $("#i-gmin").addEventListener("change", () => { IMP.gdop_min = Math.max(0, Math.round(num("#i-gmin", 0))); comuni(); });
   $("#i-gsog").addEventListener("change", () => { IMP.gdop_soglia = Math.max(0, num("#i-gsog", IMP.gdop_soglia)); comuni(); });
   $("#i-suono").addEventListener("change", (e) => { IMP.suono = e.target.checked; salvaImp(); });
@@ -1240,8 +1421,8 @@ function csv(colonne, righe) {
   const q = (v) => { v = v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return colonne.join(";") + "\r\n" + righe.map((x) => colonne.map((k) => q(x[k])).join(";")).join("\r\n") + "\r\n";
 }
-const COL_REG = ["sessione", "nome_sessione", "data", "punto", "ricevitore", "operatore", "file", "h_antenna", "tipo_altezza", "pronto", "inizio", "fine", "durata_min", "fine_sessione_calcolata", "inizio_previsto", "fine_previsto", "controlli_gdop", "gdop_max", "note"];
-const COL_CTRL = ["sessione", "punto", "operatore", "inserito_da", "n", "previsto", "eseguito", "ritardo_min", "gdop", "pdop", "satelliti", "soglia", "esito", "motivo", "nota"];
+const COL_REG = ["sessione", "nome_sessione", "data", "punto", "squadra", "ricevitore", "operatore", "file", "h_antenna", "tipo_altezza", "pronto", "inizio", "fine", "durata_min", "fine_sessione_calcolata", "inizio_previsto", "fine_previsto", "controlli_gdop", "gdop_max", "note"];
+const COL_CTRL = ["sessione", "punto", "squadra", "operatore", "inserito_da", "n", "previsto", "eseguito", "ritardo_min", "gdop", "satelliti", "soglia", "esito", "motivo", "nota"];
 async function registroHtml(rr, cc, ff, chi) {
   const n3 = (x) => x == null ? "" : Number(x).toFixed(3).replace(".", ",");
   const n1 = (x) => x == null ? "" : String(x).replace(".", ",");
@@ -1257,18 +1438,18 @@ async function registroHtml(rr, cc, ff, chi) {
 <div class="t">Sistema ${esc(P.sistema || "-")} · sessioni da TERRA del ${esc(P.creato || "")} · registro di ${esc(chi)} · esportato ${oggi()} ${ora()} · TERRA Sessioni ${VERSIONE}</div>
 <div class="t">Durata sessione ${durata()} min · controllo GDOP ${IMP.gdop_min > 0 ? "ogni " + IMP.gdop_min + " min, soglia " + n1(IMP.gdop_soglia) : "non a tempo"}</div>
 <h2>Vertici (${rr.length})</h2>
-<table><tr><th>Sess.</th><th>Data</th><th>Vertice</th><th>Ric.</th><th>Operatore</th><th>File</th><th>H ant. (m)</th><th>Tipo</th><th>Inizio</th><th>Fine</th><th>Durata (min)</th><th>Fine calcolata</th><th>Controlli</th><th>GDOP max</th><th>Note</th></tr>
-${rr.map((x) => `<tr><td>${x.sessione}</td><td>${esc(x.data)}</td><td><b>${esc(x.punto)}</b></td><td>${x.ricevitore}</td><td>${esc(x.operatore)}</td><td>${esc(x.file)}</td><td>${x.h_antenna != null ? n3(x.h_antenna) : '<span class="f">manca</span>'}</td><td>${esc(x.tipo_altezza)}</td><td>${esc(x.inizio)}</td><td>${esc(x.fine)}</td><td>${x.durata_min != null ? x.durata_min : ""}</td><td>${esc(x.fine_sessione_calcolata)}</td><td>${x.controlli_gdop}</td><td>${n1(x.gdop_max)}</td><td>${esc(x.note)}</td></tr>`).join("")}</table>
+<table><tr><th>Sess.</th><th>Data</th><th>Vertice</th><th>Squadra</th><th>Ric.</th><th>Operatore</th><th>File</th><th>H ant. (m)</th><th>Tipo</th><th>Inizio</th><th>Fine</th><th>Durata (min)</th><th>Fine calcolata</th><th>Controlli</th><th>GDOP max</th><th>Note</th></tr>
+${rr.map((x) => `<tr><td>${x.sessione}</td><td>${esc(x.data)}</td><td><b>${esc(x.punto)}</b></td><td>${esc(x.squadra)}</td><td>${x.ricevitore}</td><td>${esc(x.operatore)}</td><td>${esc(x.file)}</td><td>${x.h_antenna != null ? n3(x.h_antenna) : '<span class="f">manca</span>'}</td><td>${esc(x.tipo_altezza)}</td><td>${esc(x.inizio)}</td><td>${esc(x.fine)}</td><td>${x.durata_min != null ? x.durata_min : ""}</td><td>${esc(x.fine_sessione_calcolata)}</td><td>${x.controlli_gdop}</td><td>${n1(x.gdop_max)}</td><td>${esc(x.note)}</td></tr>`).join("")}</table>
 <h2>Controlli (${cc.length}${nF ? ", " + nF + " oltre soglia" : ""}${nN ? ", " + nN + " non eseguiti" : ""}${nV ? ", " + nV + " non verificabili" : ""})</h2>
-${cc.length ? `<table><tr><th>Sess.</th><th>Vertice</th><th>Operatore</th><th>Inserito da</th><th>N.</th><th>Previsto</th><th>Eseguito</th><th>Ritardo (min)</th><th>GDOP</th><th>PDOP</th><th>Satelliti</th><th>Soglia</th><th>Esito</th><th>Motivo</th><th>Note</th></tr>
-${cc.map((c) => `<tr><td>${c.sessione}</td><td>${esc(c.punto)}</td><td>${esc(c.operatore)}</td><td>${esc(c.inserito_da)}</td><td>${esc(c.n)}</td><td>${esc(c.previsto)}</td><td>${esc(c.eseguito)}</td><td>${c.ritardo_min}</td><td>${n1(c.gdop)}</td><td>${n1(c.pdop)}</td><td>${c.satelliti != null ? c.satelliti : ""}</td><td>${n1(c.soglia)}</td><td class="${c.esito === "oltre soglia" ? "f" : c.esito === "non eseguito" ? "n" : c.esito === "non verificabile" ? "t" : ""}">${esc(c.esito)}</td><td>${esc(c.motivo)}</td><td>${esc(c.nota)}</td></tr>`).join("")}</table>` : '<p class="t">Nessun controllo.</p>'}
+${cc.length ? `<table><tr><th>Sess.</th><th>Vertice</th><th>Squadra</th><th>Operatore</th><th>Inserito da</th><th>N.</th><th>Previsto</th><th>Eseguito</th><th>Ritardo (min)</th><th>GDOP</th><th>Satelliti</th><th>Soglia</th><th>Esito</th><th>Motivo</th><th>Note</th></tr>
+${cc.map((c) => `<tr><td>${c.sessione}</td><td>${esc(c.punto)}</td><td>${esc(c.squadra)}</td><td>${esc(c.operatore)}</td><td>${esc(c.inserito_da)}</td><td>${esc(c.n)}</td><td>${esc(c.previsto)}</td><td>${esc(c.eseguito)}</td><td>${c.ritardo_min}</td><td>${n1(c.gdop)}</td><td>${c.satelliti != null ? c.satelliti : ""}</td><td>${n1(c.soglia)}</td><td class="${c.esito === "oltre soglia" ? "f" : c.esito === "non eseguito" ? "n" : c.esito === "non verificabile" ? "t" : ""}">${esc(c.esito)}</td><td>${esc(c.motivo)}</td><td>${esc(c.nota)}</td></tr>`).join("")}</table>` : '<p class="t">Nessun controllo.</p>'}
 <h2>Foto (${ff.length})</h2>${foto || '<p class="t">Nessuna foto su questo telefono.</p>'}
 </body></html>`;
 }
 window.esporta = async (tipo) => {
   const rr = righeRegistro(), cc = righeControlli();
   if (!rr.length && !cc.length) { toast("Il registro e' vuoto"); return; }
-  const chi = io() || "tutti";
+  const chi = (io() || "capo squadra") + (mioPosto() ? " " + nomeSq(mioPosto().sq) : "");
   const base = (P.progetto || "rete").replace(/[^\w\-]+/g, "_") + "_registro_" + chi.replace(/[^\w\-]+/g, "_") + "_" + oggi().replace(/\//g, "");
   let ff = [];
   try { ff = await fotoElenco(); } catch (e) {}
@@ -1279,7 +1460,9 @@ window.esporta = async (tipo) => {
     const foto = [];
     for (const f of ff) foto.push({ sessione: f.sessione, punto: f.punto, data: f.data, ora: f.ora, jpeg_base64: await inBase64(f.dati) });
     testo = JSON.stringify({ terra: "registro-campagna", versione: 2, progetto: P.progetto, creato: P.creato, operatore: chi, esportato: oggi() + " " + ora(), app: VERSIONE,
-      impostazioni: { durata_min: durata(), gdop_ogni_min: IMP.gdop_min, gdop_soglia: IMP.gdop_soglia }, righe: rr, controlli: ctrl, foto }, null, 1);
+      impostazioni: { durata_min: durata(), gdop_ogni_min: IMP.gdop_min, gdop_soglia: IMP.gdop_soglia },
+      squadre: modoSquadre() ? squadre().map((q) => q.nome) : undefined,
+      carico: modoSquadre() ? P.sessioni.map((s) => ({ sessione: s.n, squadra: caricoDi(s) != null ? nomeSq(caricoDi(s)) : "" })) : undefined, righe: rr, controlli: ctrl, foto }, null, 1);
     nome = base + ".json"; mime = "application/json";
   } else if (tipo === "csv") {
     testo = "﻿" + csv(COL_REG, rr) + "\r\nCONTROLLI GDOP\r\n" + csv(COL_CTRL, ctrl);
