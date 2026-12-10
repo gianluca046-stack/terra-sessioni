@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.2";
+const VERSIONE = "2.6.3";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -247,6 +247,8 @@ const EN_RX = [
   [/^Inizio gia' segnato alle (\d\d:\d\d)\.$/, "Start already set at $1."], [/^Fine gia' segnata alle (\d\d:\d\d)\.$/, "End already set at $1."]
 ];
 const EN_FRASI = [
+  ["solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo", "team leader only · shown in the sessions and in the log on every phone; if the operator writes their own name on their phone, theirs is used"],
+  ["Nomi dei ricevitori", "Receiver names"], ["fatta il ", "done on "], ["iniziata il ", "started on "], ["Nome del ric. ", "Name removed from rec. "], [" tolto", ""],
   ["limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera", "ntfy.sh limit reached: 250 messages a day per connection. The data stays queued and is sent automatically when it resets"],
   [", o subito se cambi connessione (spegni e riaccendi i dati mobili)", ", or right away if you change connection (turn mobile data off and on)"], ["limite messaggi finito", "message limit reached"],
   ["fine = ultimo ricevitore partito + durata", "end = last receiver started + duration"],
@@ -404,6 +406,21 @@ function statoSess(s) {
   return "dafare";
 }
 const NOMI_STATO = { dafare: "da fare", corso: "in corso", fatta: "fatta" };
+/* 2.6.3: giorno e ore in cui la sessione e' stata fatta davvero (dai vertici registrati), non quelli previsti nel file */
+function fattaIl(s) {
+  let a = 0, b = 0;
+  s.vertici.forEach((v) => {
+    const r = REG[s.n + "|" + v.punto], t = iniTs(s, r); if (t && (!a || t < a)) a = t;
+    const f = r && r.fine ? (r.fin_ts || tsDa(r.data || oggi(), r.fine)) : 0; if (f && f > b) b = f;
+  });
+  if (!a) return null;
+  const d = new Date(a);
+  return { data: String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(), ini: hhmm(a), fin: b ? hhmm(b) : "" };
+}
+function rigaFattaIl(s, stt, breve) {
+  const f = stt !== "dafare" ? fattaIl(s) : null; if (!f) return "";
+  return (stt === "fatta" ? "fatta il " : "iniziata il ") + (breve ? f.data.slice(0, 5) : f.data) + " · " + f.ini + (stt === "fatta" && f.fin ? " - " + f.fin : "");
+}
 
 /* ---------------------------------------------------------------- file */
 function leggiJson(testo) {
@@ -516,11 +533,23 @@ function vOperatore(m) {
       h += `<p class="tenue" style="margin:14px 4px 6px;font-weight:600">${esc(q.nome)} · ${q.ricevitori} ricevitori</p><div class="riceq">`;
       for (let k = 1; k <= q.ricevitori; k++) {
         const o = OPER[i + "." + k], io2 = mp && mp.sq === i && mp.ric === k, altro = o && o.nome && o.dev !== DEV;
-        h += `<button class="b2" style="${io2 ? "border-color:var(--verde);border-width:2px" : ""}" onclick="scegliPosto(${i},${k})"><b>Ric. ${k}</b><div class="tenue">${io2 ? "tu" : altro ? esc(o.nome) : "libero"}</div></button>`;
+        h += `<button class="b2" style="${io2 ? "border-color:var(--verde);border-width:2px" : ""}" onclick="scegliPosto(${i},${k})"><b>Ric. ${k}</b><div class="tenue">${io2 ? "tu" : altro || (o && o.nome) ? esc(o.nome) : "libero"}</div></button>`;
       }
       h += `</div>`;
     });
     h += `<button class="b2" style="width:100%;text-align:left;margin-top:16px" onclick="scegliOper(-1)"><b>Capo squadra senza ricevitore</b> <span class="tenue">· vedo e compilo tutti i vertici di tutte le squadre</span></button>`;
+    // 2.6.3: il capo squadra scrive i nomi degli operatori sui ricevitori (arrivano a tutti i telefoni)
+    if (st.oper === "*" || st.capo) {
+      h += `<div class="scheda" style="margin-top:14px"><b>Nomi dei ricevitori</b><div class="tenue">solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo</div>`;
+      squadre().forEach((q, i) => {
+        h += `<p class="tenue" style="margin:12px 0 4px;font-weight:600">${esc(q.nome)}</p>`;
+        for (let k = 1; k <= q.ricevitori; k++) {
+          const o = OPER[i + "." + k];
+          h += `<div class="interr"><div>Ric. ${k}</div><input type="text" class="nomeric" data-sq="${i}" data-ric="${k}" value="${esc(o && o.nome || "")}" placeholder="es. Mario Rossi" autocomplete="off" style="flex:1;max-width:60%"></div>`;
+        }
+      });
+      h += `</div>`;
+    }
   } else {
     (P.operatori || []).forEach((o, i) => {
       const n = P.sessioni.filter((s) => s.vertici.some((v) => v.operatore === o)).length;
@@ -536,6 +565,16 @@ function vOperatore(m) {
   $("#o-capo").addEventListener("change", (e) => { st.capo = e.target.checked; salvaStato(); testata(); });
   const en = $("#o-nome");
   if (en) en.addEventListener("change", () => { NOME = en.value.trim(); scrivi(K_NOME, NOME); presenza(); testata(); });
+  document.querySelectorAll(".nomeric").forEach((e) => e.addEventListener("change", () => nomeRic(Number(e.dataset.sq), Number(e.dataset.ric), e.value)));
+}
+/* 2.6.3: nome di un ricevitore scritto dal capo squadra. Stesso messaggio "o" di sempre (anche la 2.6.1 lo legge);
+   il telefono che ha il posto resta il suo (dev), cosi' lo rimanda lui e puo' ancora lasciarlo */
+function nomeRic(sq, ric, nome) {
+  const key = sq + "." + ric, o = OPER[key]; nome = String(nome || "").trim();
+  if (((o && o.nome) || "") === nome) return;
+  const x = { key, nome, dev: (o && o.dev) || DEV, ts: Date.now() };
+  OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
+  toast(nome ? "Ric. " + ric + " di " + nomeSq(sq) + ": " + nome : "Nome del ric. " + ric + " tolto");
 }
 window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); };
 /* squadra e ricevitore: avvisa se lo stesso posto lo usa un altro telefono */
@@ -613,7 +652,7 @@ function vSessioni(m) {
     h += `<div class="scheda" onclick="apriSess(${s.n})" style="cursor:pointer${altra ? ";opacity:.55" : ""}"><div class="riga">
       <div class="num" style="background:${esc(s.colore || "#2F6B4F")}">${s.n}</div>
       <div style="flex:1;min-width:0"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomeExtra(s) || "Sessione " + s.n)}</div>
-      <div class="tenue">${esc(s.inizio)} - ${esc(s.fine)} · ${s.vertici.length} vertici</div></div>
+      <div class="tenue">${rigaFattaIl(s, stt, true) ? "<b>" + esc(rigaFattaIl(s, stt, true)) + "</b>" : esc(s.inizio) + " - " + esc(s.fine)} · ${s.vertici.length} vertici</div></div>
       <span class="stato st-${stt}">${NOMI_STATO[stt]}</span></div>
       ${modoSquadre() ? `<div style="margin-top:6px">${sq == null ? '<span class="tenue">Libera</span>' : (mp && sq === mp.sq ? "<b>" + esc(nomeSq(sq)) + "</b>" : esc(nomeSq(sq)))}</div>` : ""}
       ${rigaFine(s, true)}
@@ -639,7 +678,7 @@ function vDettaglio(m) {
   const v = vv.find((x) => x.punto === st.punto), p = punto(v.punto), r = reg(s.n, v.punto);
   let h = `<button class="b2" onclick="vai('sessioni',{sess:null})" style="margin-bottom:10px">&larr; Sessioni</button>
     <div class="scheda"><div class="riga"><div class="num" style="background:${esc(s.colore)}">${s.n}</div>
-    <div style="flex:1"><div class="grande">${esc(nomeSess(s))}</div><div class="tenue">${esc(s.data)} · previsto ${esc(s.inizio)} - ${esc(s.fine)} · durata ${durata()} min</div></div></div>
+    <div style="flex:1"><div class="grande">${esc(nomeSess(s))}</div><div class="tenue">${esc(s.data)} · previsto ${esc(s.inizio)} - ${esc(s.fine)} · durata ${durata()} min</div>${rigaFattaIl(s, statoSess(s)) ? `<div class="tenue"><b>${esc(rigaFattaIl(s, statoSess(s)))}</b></div>` : ""}</div></div>
     <table style="margin-top:8px"><tr><th>Ric.</th><th>Vertice</th><th>Operatore</th><th>Stato</th></tr>
     ${vv.map((x) => { const rr = REG[s.n + "|" + x.punto] || {}; return `<tr ${tutto || mieiP.includes(x.punto) ? `onclick="scegliP(${js(x.punto)})" style="cursor:pointer;` : `style="color:var(--tenue);`}${x.punto === st.punto ? "background:#EEF5F0" : ""}${mieiP.includes(x.punto) && hoRic() ? ";font-weight:700" : ""}">
       <td>${x.ric}</td><td>${esc(x.punto)}${x.noto ? ' <span class="tenue">(noto)</span>' : ""}</td><td>${esc(nomeOpV(s, x))}</td>
@@ -921,10 +960,11 @@ const dormi = (ms) => new Promise((r) => setTimeout(r, ms));
 function testata() {
   const el = $("#h-sub");
   if (!P) { el.textContent = "Sessioni GNSS in campagna"; return; }
-  let t = P.sessioni.length + " sessioni" + (P.sistema ? " · " + P.sistema : "");
+  // 2.6.3: lo stato della condivisione prima del sistema di coordinate, cosi' sui telefoni stretti non viene tagliato
+  let t = P.sessioni.length + " sessioni";
   const coda = OUT.length ? " · " + OUT.length + " da inviare" : "";
   if (IMP.condividi) t += LIMITE && navigator.onLine ? " · limite messaggi finito" + coda : inLinea === false || !navigator.onLine ? " · non in linea" + (OUT.length ? " (" + OUT.length + " da inviare)" : "") : (inLinea ? " · in linea" : " · collegamento...") + coda;
-  el.textContent = t;
+  el.textContent = t + (P.sistema ? " · " + P.sistema : "");
 }
 function segnaLinea(v) { if (inLinea !== v) { inLinea = v; testata(); } }
 /* CODA (2.6.2): i messaggi nuovi (PRONTO, VIA, FINE, presa in carico, ricevitore, GDOP) passano davanti al rinvio
