@@ -97,7 +97,7 @@
   .allarme .grande { font-size: 24px; }
   .interr { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ECEEEA; }
   .interr input[type=checkbox] { width: 24px; height: 24px; flex: 0 0 auto; }
-  .interr input[type=number] { width: 90px; flex: 0 0 auto; text-align: right; }
+  .interr input[type=number], .interr input[inputmode] { width: 90px; flex: 0 0 auto; text-align: right; }
 </style>
 </head>
 <body>
@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.1";
+const VERSIONE = "2.6.2";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -216,7 +216,8 @@ const EN_ESATTE = {
   "Non si puo' prendere in carico.": "It cannot be taken.", "Squadra": "Team",
   "Questa sessione non ha vertici tuoi": "This session has none of your vertices", "Solo il capo squadra apre i vertici dei colleghi": "Only the team leader opens the colleagues' vertices",
   "Durata della sessione": "Session duration", "torna a quella del file": "back to the file value",
-  "Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni. La durata la cambia solo il capo squadra.": "Duration and GDOP checks apply to everyone: changed here, they reach the other phones. Only the team leader changes the duration."
+  "Durata e controlli GDOP valgono per tutti: cambiati qui, arrivano agli altri telefoni. La durata la cambia solo il capo squadra.": "Duration and GDOP checks apply to everyone: changed here, they reach the other phones. Only the team leader changes the duration.",
+  "Altezza non valida: scrivi i metri, es. 1,567": "Invalid height: enter metres, e.g. 1.567", "E' giusta?": "Is it right?", "Altezza d'antenna": "Antenna height", "Si', e' giusta": "Yes, it is right", "es. 1,567": "e.g. 1.567"
 };
 const EN_RX = [
   [/^Prendi in carico per (.+)$/, "Take it for $1"], [/^In carico a (.+)$/, "Assigned to $1"], [/^presa da (.+) alle (\d\d:\d\d)$/, "taken by $1 at $2"], [/^presa da (.+)$/, "taken by $1"],
@@ -246,6 +247,8 @@ const EN_RX = [
   [/^Inizio gia' segnato alle (\d\d:\d\d)\.$/, "Start already set at $1."], [/^Fine gia' segnata alle (\d\d:\d\d)\.$/, "End already set at $1."]
 ];
 const EN_FRASI = [
+  ["limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera", "ntfy.sh limit reached: 250 messages a day per connection. The data stays queued and is sent automatically when it resets"],
+  [", o subito se cambi connessione (spegni e riaccendi i dati mobili)", ", or right away if you change connection (turn mobile data off and on)"], ["limite messaggi finito", "message limit reached"],
   ["fine = ultimo ricevitore partito + durata", "end = last receiver started + duration"],
   ["la cambia solo il capo squadra", "only the team leader changes it"], ["cambiata dal capo squadra", "changed by the team leader"], ["dal file delle sessioni", "from the sessions file"], ["dal file:", "from the file:"],
   ["Il registro completo si apre su qualsiasi telefono o PC: tabella dei vertici, tabella dei controlli e foto.", "The full log opens on any phone or PC: vertices table, checks table and photos."],
@@ -660,7 +663,7 @@ function vDettaglio(m) {
     h += `<div class="avviso" style="margin-top:10px">Senza latitudine e longitudine (in TERRA manca il sistema di coordinate): niente navigazione fino al vertice.</div>`;
   }
   h += `<label class="campo">Altezza d'antenna (m)</label>
-    <input type="number" inputmode="decimal" step="0.001" id="hant" value="${r.hant != null ? esc(r.hant) : ""}" placeholder="es. 1,567">
+    <input type="text" inputmode="decimal" autocomplete="off" id="hant" value="${r.hant != null ? esc(String(r.hant).replace(".", ",")) : ""}" placeholder="es. 1,567">
     <label class="campo">Come e' misurata</label>
     <div class="seg" id="tipoh">${["verticale", "inclinata"].map((t) => `<button class="${(r.tipoh || "verticale") === t ? "att" : ""}" data-t="${t}">${t}</button>`).join("")}</div>
     ${r.inizio ? "" : r.pronto_ts ? `<button class="b2" id="b-pronto" style="width:100%;margin-top:12px;padding:14px;font-size:17px;color:var(--verde);font-weight:700">&#10003; Pronto dalle ${hhmm(r.pronto_ts)} &middot; tocca per annullare</button>`
@@ -695,7 +698,7 @@ function vDettaglio(m) {
   const salva = (campo, p0) => {
     const x = reg(s.n, v.punto);
     if (!p0 || !p0.__snap) p0 = snap(x);
-    if (campo === "hant") { const hv = eH.value.replace(",", ".").trim(); x.hant = hv === "" ? null : Number(hv); }
+    if (campo === "hant") { const hv = eH.value.replace(",", ".").trim(); if (hv !== "" && !isFinite(Number(hv))) toast("Altezza non valida: scrivi i metri, es. 1,567"); else x.hant = hv === "" ? null : Number(hv); }
     if (campo === "ini") {
       const ini = eI.value || "";
       if (ini !== (x.inizio || "")) { x.data = x.data || (ini ? oggi() : ""); x.ini_ts = ini ? tsDa(x.data || s.data, ini) : null; x.inizio = ini; }
@@ -720,10 +723,18 @@ function vDettaglio(m) {
     const x = reg(s.n, v.punto);
     if (x.pronto_ts) { chiedi("Annullo il Pronto di questo vertice?", "Annulla Pronto", () => { const y = reg(s.n, v.punto), p0 = snap(y); delete y.pronto_ts; registrato(s, v.punto, p0); disegna(); }); return; }
     const hv = $("#hant").value.replace(",", ".").trim();
-    if (hv === "" || isNaN(Number(hv))) { toast("Scrivi l'altezza d'antenna"); $("#hant").focus(); return; }
-    const p0 = snap(x); x.hant = Number(hv); x.pronto_ts = Date.now(); firma(x, s, v);
-    registrato(s, v.punto, p0); toast("Pronto segnato"); disegna();
+    if (hv === "" || !isFinite(Number(hv))) { toast("Scrivi l'altezza d'antenna"); $("#hant").focus(); return; }
+    const fai = () => { const y = reg(s.n, v.punto), p0 = snap(y); y.hant = Number(hv); y.pronto_ts = Date.now(); firma(y, s, v); registrato(s, v.punto, p0); toast("Pronto segnato"); disegna(); };
+    // altezza oltre 5 m: quasi sempre una virgola dimenticata (1512 invece di 1,512)
+    if (Number(hv) > 5) { altezzaGiusta(hv, fai); return; }
+    fai();
   });
+  /* altezza oltre 5 m: si chiede una volta (al PRONTO o alla FINE), poi non piu' per lo stesso valore */
+  function altezzaGiusta(hv, fai) {
+    const k = s.n + "|" + v.punto + "|" + Number(hv);
+    if (HANT_OK === k) { fai(); return; }
+    chiedi("<div>Altezza d'antenna <b>" + esc(String(Number(hv)).replace(".", ",")) + " m</b>.</div><div>E' giusta?</div>", "Si', e' giusta", () => { HANT_OK = k; fai(); });
+  }
   $("#b-ini").addEventListener("click", () => {
     const fai = () => {
     const x = reg(s.n, v.punto), t = Date.now(), p0 = snap(x);
@@ -741,10 +752,15 @@ function vDettaglio(m) {
     fai();
   });
   $("#b-fin").addEventListener("click", () => {
-    if (!$("#hant").value) { toast("Scrivi l'altezza d'antenna"); $("#hant").focus(); return; }
-    const gia = reg(s.n, v.punto).fine;
-    if (gia) { chiedi("<div>Fine gia' segnata alle " + esc(gia) + ".</div><div>La sostituisco con l'ora di adesso?</div>", "Sostituisci", fineOra); return; }
-    fineOra();
+    const hv = $("#hant").value.replace(",", ".").trim();
+    if (hv === "" || !isFinite(Number(hv))) { toast("Scrivi l'altezza d'antenna"); $("#hant").focus(); return; }
+    const vai = () => {
+      const gia = reg(s.n, v.punto).fine;
+      if (gia) { chiedi("<div>Fine gia' segnata alle " + esc(gia) + ".</div><div>La sostituisco con l'ora di adesso?</div>", "Sostituisci", fineOra); return; }
+      fineOra();
+    };
+    if (Number(hv) > 5) { altezzaGiusta(hv, vai); return; }
+    vai();
   });
   const fineOra = () => {
     const x = reg(s.n, v.punto), t = Date.now(), p0 = snap(x);
@@ -906,54 +922,171 @@ function testata() {
   const el = $("#h-sub");
   if (!P) { el.textContent = "Sessioni GNSS in campagna"; return; }
   let t = P.sessioni.length + " sessioni" + (P.sistema ? " · " + P.sistema : "");
-  if (IMP.condividi) t += inLinea === false || !navigator.onLine ? " · non in linea" + (OUT.length ? " (" + OUT.length + " da inviare)" : "") : inLinea ? " · in linea" : " · collegamento...";
+  const coda = OUT.length ? " · " + OUT.length + " da inviare" : "";
+  if (IMP.condividi) t += LIMITE && navigator.onLine ? " · limite messaggi finito" + coda : inLinea === false || !navigator.onLine ? " · non in linea" + (OUT.length ? " (" + OUT.length + " da inviare)" : "") : (inLinea ? " · in linea" : " · collegamento...") + coda;
   el.textContent = t;
 }
 function segnaLinea(v) { if (inLinea !== v) { inLinea = v; testata(); } }
-function metti(topic, corpo, intest) { OUT.push({ t: topic, b: corpo, h: intest || null }); scrivi(K_OUT + st.prog, OUT); svuota(); }
-function invia(msg) {
+/* CODA (2.6.2): i messaggi nuovi (PRONTO, VIA, FINE, presa in carico, ricevitore, GDOP) passano davanti al rinvio
+   dei dati (l: 1); un messaggio nuovo sullo stesso vertice/controllo/sessione sostituisce quello vecchio ancora in coda */
+function chiaveMsg(m) { return !m ? "" : m.k === "r" ? "r|" + m.s + "|" + m.p : m.k === "c" ? "c|" + (m.x && m.x.id) : m.k === "p" ? "p|" + m.s : m.k === "o" ? "o|" + (m.x && m.x.key) : m.k === "i" ? "i" : ""; }
+function metti(topic, corpo, intest, lento, chiave) {
+  const m = { t: topic, b: corpo, h: intest || null, v2: 1 };
+  if (chiave) { m.q = chiave; OUT = OUT.filter((x) => x.q !== chiave); }
+  if (lento) { m.l = 1; OUT.push(m); }
+  else { const i = OUT.findIndex((x) => x.l); if (i < 0) OUT.push(m); else OUT.splice(i, 0, m); }
+  scrivi(K_OUT + st.prog, OUT); testata(); svuota();
+}
+function invia(msg, lento) {
   if (!IMP.condividi || !CANALE) return;
   msg.v = 1; msg.d = DEV;
-  metti(CANALE, JSON.stringify(msg));
+  metti(CANALE, JSON.stringify(msg), null, lento, lento ? "" : chiaveMsg(msg));
+}
+/* RINVIO (2.6.2). ntfy.sh concede 250 messaggi al giorno per connessione (indirizzo IP): la 2.6.1 rimandava tutto lo
+   storico un messaggio alla volta (circa 290 messaggi al giorno 30 della campagna), il telefono finiva il limite e
+   PRONTO, VIA e presa in carico restavano in coda fino al giorno dopo. Ora lo storico parte compresso, in pochi pacchi
+   (al massimo 3800 caratteri l'uno: ntfy.sh tiene messaggi fino a 4096 byte) e dopo i messaggi nuovi */
+const ZIP = typeof CompressionStream === "function" && typeof DecompressionStream === "function" && typeof Blob === "function" && typeof Response === "function";
+async function comprimi(testo) {
+  const b = new Uint8Array(await new Response(new Blob([testo]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let x = ""; for (let i = 0; i < b.length; i += 8192) x += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+  return btoa(x);
+}
+async function decomprimi(z) {
+  const x = atob(z), b = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i);
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+const PACCO = 3800;
+/* i messaggi da rimandare messi in pacchi: compressi, o in chiaro sui telefoni che non sanno comprimere */
+async function pacchi(mm) {
+  if (!mm.length) return [];
+  const enc = typeof TextEncoder === "function" ? new TextEncoder() : null, lun = (m) => { const t = JSON.stringify(m); return (enc ? enc.encode(t).length : t.length * 2) + 1; };
+  const gruppi = (lista, passo) => { const gg = []; let g = [], n = 0;
+    lista.forEach((m) => { const l = lun(m); if (n + l > passo && g.length) { gg.push(g); g = []; n = 0; } g.push(m); n += l; });
+    if (g.length) gg.push(g); return gg; };
+  if (ZIP) try {
+    const tutto = JSON.stringify(mm), r = Math.max(1, tutto.length / (await comprimi(tutto)).length), out = [];
+    // gruppi della misura giusta per stare in un messaggio una volta compressi; se uno non ci sta, si divide
+    const fai = async (a) => { const z = await comprimi(JSON.stringify(a));
+      if (z.length <= PACCO) out.push({ k: "b", z }); else if (a.length === 1) out.push(a[0]);
+      else { const h = Math.ceil(a.length / 2); await fai(a.slice(0, h)); await fai(a.slice(h)); } };
+    for (const a of gruppi(mm, Math.floor(PACCO * r * 0.8))) await fai(a);
+    return out;
+  } catch (e) {}
+  // senza compressione: pacchi in chiaro, al massimo 40, prima i dati piu' recenti (il limite giornaliero va lasciato ai messaggi nuovi)
+  return gruppi(mm.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)), 3000).slice(0, 40).map((g) => g.length === 1 ? g[0] : { k: "b", x: g });
+}
+/* coda lasciata dalla 2.6.1 (anche centinaia di messaggi in fila): restano, una volta sola e davanti, i messaggi delle
+   ultime 12 ore scritti da questo telefono (possono essere PRONTO, VIA e FINE di oggi, che anche i telefoni ancora
+   alla 2.6.1 devono leggere); lo storico lo rimanda subito rimandaPropri, compresso */
+function riordinaCoda() {
+  const vecchi = OUT.filter((x) => !x.v2); if (!vecchi.length) return;
+  const tutto = vedoTutto(), da12 = Date.now() - 12 * 3600000, avvisi = [], ultimi = new Map();
+  vecchi.forEach((x) => {
+    let m = null; if (x.t === CANALE && !x.h) try { m = JSON.parse(x.b); } catch (e) {}
+    if (!m) { if (x.t !== CANALE) avvisi.push(Object.assign({}, x, { v2: 1 })); return; }
+    const k = chiaveMsg(m); if (!k || (m.ts || 0) < da12) return;
+    if (!tutto && m.k === "r" && (REG[m.s + "|" + m.p] || {}).da !== DEV) return;     // dati di altri telefoni: li manda chi li ha scritti
+    if (!tutto && m.k === "c" && (CTRL[(m.x || {}).id] || {}).da !== DEV) return;
+    ultimi.delete(k); ultimi.set(k, m);
+  });
+  const nuovi = OUT.filter((x) => x.v2 && !x.l), lenti = OUT.filter((x) => x.v2 && x.l), gia = new Set(nuovi.map((x) => x.q));
+  const recenti = [...ultimi.entries()].filter((e) => !gia.has(e[0])).map(([k, m]) => ({ t: CANALE, b: JSON.stringify(m), h: null, v2: 1, q: k }));
+  OUT = avvisi.concat(nuovi, recenti, lenti);
+  scrivi(K_OUT + st.prog, OUT);
+  SYNC.inviato = 0; scrivi(K_SYNC + st.prog, SYNC);      // lo storico parte subito, compresso
+}
+/* richieste con un tempo massimo di silenzio: con poco segnale un collegamento appeso non ferma piu' la condivisione;
+   finche' i dati arrivano, anche piano, si aspetta */
+let pausaInvio = 0, pausaRicevi = 0, LIMITE = null;   // LIMITE: limite giornaliero di ntfy.sh finito, { fino: quando si azzera, se si sa }
+async function chiama(url, opz, ms) {
+  const c = typeof AbortController === "function" ? new AbortController() : null;
+  let t = 0; const arma = () => { if (c) { clearTimeout(t); t = setTimeout(() => c.abort(), ms); } };
+  arma();
+  try {
+    const r = await fetch(url, Object.assign({}, opz || {}, c ? { signal: c.signal } : {}));
+    let testo = "";
+    if (r.body && typeof r.body.getReader === "function" && typeof TextDecoder === "function") {
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      for (;;) { arma(); const x = await rd.read(); if (x.done) break; testo += dec.decode(x.value, { stream: true }); }
+      testo += dec.decode();
+    } else testo = await r.text();
+    let codice = 0; if (r.status === 429) try { codice = JSON.parse(testo).code || 0; } catch (e) {}
+    return { ok: r.ok, status: r.status, ra: Number(r.headers.get("Retry-After")) || 0, testo, codice };
+  } finally { clearTimeout(t); }
+}
+/* 429: troppe richieste di fila (si aspetta e si riprende) oppure limite giornaliero dei messaggi finito (codice 42908:
+   si continua a ricevere, si riprova a inviare ogni 5 minuti e intanto lo si scrive in alto) */
+function troppe(r, invio) {
+  const now = Date.now();
+  if (invio && (r.codice === 42908 || /daily message/i.test(r.testo || ""))) {
+    if (!LIMITE) { LIMITE = { fino: r.ra > 120 ? now + r.ra * 1000 : 0 }; testata(); aggiornaVista(); quandoRiparte(); }
+    pausaInvio = now + 5 * 60000; return;
+  }
+  const p = now + Math.min(Math.max(r.ra || 10, 2), 120) * 1000;
+  pausaInvio = Math.max(pausaInvio, p); pausaRicevi = Math.max(pausaRicevi, p);
+}
+/* l'ora in cui il limite si azzera la dice ntfy.sh */
+async function quandoRiparte() {
+  try {
+    const r = await chiama(NTFY + "v1/account", {}, 15000), a = r.ok ? JSON.parse(r.testo) : null, f = a && a.stats && Number(a.stats.reset_at);
+    if (LIMITE && f > 0) { LIMITE.fino = f * 1000; testata(); aggiornaVista(); }
+  } catch (e) {}
 }
 async function svuota() {
-  if (svuota.in || !OUT.length || !navigator.onLine || !IMP.condividi) return;
+  if (svuota.in || !OUT.length || !navigator.onLine || !IMP.condividi || Date.now() < pausaInvio) return;
   svuota.in = true;
   const prog = st.prog;
   try {
     while (OUT.length && st.prog === prog) {
       const m = OUT[0];
       let r;
-      try { r = await fetch(NTFY + m.t, { method: "POST", body: m.b, headers: m.h || {} }); } catch (e) { segnaLinea(false); break; }
-      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { OUT.shift(); scrivi(K_OUT + prog, OUT); segnaLinea(true); }
-      else { segnaLinea(r.status !== 429 ? false : inLinea); break; }
+      try { r = await chiama(NTFY + m.t, { method: "POST", body: m.b, headers: m.h || {} }, 20000); } catch (e) { segnaLinea(false); break; }
+      // tolto per identita': intanto un messaggio nuovo puo' essere passato davanti
+      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) {
+        const i = OUT.indexOf(m); if (i >= 0) OUT.splice(i, 1); scrivi(K_OUT + prog, OUT);
+        if (LIMITE && r.ok) { LIMITE = null; aggiornaVista(); }
+        segnaLinea(true); testata();
+      } else { if (r.status === 429) troppe(r, true); segnaLinea(r.status !== 429 ? false : inLinea); break; }
       if (OUT.length > 5) await dormi(400);
     }
   } finally { svuota.in = false; testata(); }
 }
 async function ricevi() {
-  if (!P || !IMP.condividi || !CANALE || !navigator.onLine || ricevi.in) return;
+  if (!P || !IMP.condividi || !CANALE || !navigator.onLine || ricevi.in || Date.now() < pausaRicevi) return;
   ricevi.in = true;
   const prog = st.prog;
   try {
-    const r = await fetch(NTFY + CANALE + "/json?poll=1&since=" + encodeURIComponent(SYNC.ultimo || "all"));
+    const r = await chiama(NTFY + CANALE + "/json?poll=1&since=" + encodeURIComponent(SYNC.ultimo || "all"), {}, 20000);
+    if (r.status === 429) { troppe(r, false); return; }
     if (!r.ok) { segnaLinea(false); return; }
-    const t = await r.text();
     if (st.prog !== prog) return;
     let cambia = false;
-    t.split("\n").forEach((l) => {
-      if (!l.trim()) return;
-      let e, m; try { e = JSON.parse(l); } catch (x) { return; }
-      if (e.event !== "message") return;
+    for (const l of r.testo.split("\n")) {
+      if (!l.trim()) continue;
+      let e, m = null; try { e = JSON.parse(l); } catch (x) { continue; }
+      if (e.event !== "message") continue;
+      try { m = JSON.parse(e.message); } catch (x) {}
+      if (m && m.v === 1 && m.d !== DEV) {
+        if (m.k === "b" && typeof m.z === "string") {     // pacco compresso del rinvio
+          let x = null; if (ZIP) try { x = JSON.parse(await decomprimi(m.z)); } catch (er) {}
+          if (st.prog !== prog) return;
+          m.x = Array.isArray(x) ? x : null;
+        }
+        if (applica(m)) cambia = true;
+      }
       SYNC.ultimo = e.id;
-      try { m = JSON.parse(e.message); } catch (x) { return; }
-      if (m && m.v === 1 && m.d !== DEV && applica(m)) cambia = true;
-    });
+    }
     scrivi(K_SYNC + prog, SYNC); segnaLinea(true);
     if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
   } catch (e) { segnaLinea(false); } finally { ricevi.in = false; }
 }
 function applica(m) {
+  if (m.k === "b" && Array.isArray(m.x)) {   // pacco del rinvio (2.6.2): i messaggi dentro sono quelli di sempre
+    let c = false;
+    m.x.forEach((y) => { if (y && y.k && y.k !== "b") { y.v = 1; y.d = m.d; if (applica(y)) c = true; } });
+    return c;
+  }
   if (m.k === "r" && m.s != null && m.p) {
     const k = m.s + "|" + m.p, cur = REG[k] || {}, rx = m.x || {}, rt = rx.t || null;
     let cambia = false;
@@ -1022,28 +1155,44 @@ function registrato(s, nomeP, p0) {
   invia(msgVertice(s.n, nomeP, x));
 }
 function inviaCtrl(c) { invia({ k: "c", ts: c.ts, x: Object.assign({}, c, { da: undefined }) }); }
-function inviaImp() {
+function msgImp() {
   const x = { gdop_min: IMP.gdop_min, gdop_soglia: IMP.gdop_soglia };
   if (IMP.dur_ts) { x.durata = IMP.durata; x.dur_ts = IMP.dur_ts; }
-  invia({ k: "i", ts: IMP.ts || 0, x });
+  return { k: "i", ts: IMP.ts || 0, x };
 }
+function inviaImp() { invia(msgImp()); }
 /* all'apertura: se da 6 ore non li ha rimandati, rimanda i propri dati (il canale li tiene 12 ore) */
-function rimandaPropri() {
-  if (!IMP.condividi || Date.now() - (SYNC.inviato || 0) < 6 * 3600000) return;
-  // tutto quello che c'e' sul telefono, con le ore di modifica originali: chi ha dati piu' recenti li tiene
-  Object.keys(REG).forEach((k) => {
-    const x = REG[k]; if (!x || !x.ts) return;
-    if (!x.t) { x.t = {}; for (const g in GRUPPI) x.t[g] = x.ts; }
-    const i = k.indexOf("|");
-    invia(msgVertice(Number(k.slice(0, i)), k.slice(i + 1), x));
-  });
-  Object.values(CTRL).forEach((c) => inviaCtrl(c));
-  if (IMP.ts || IMP.dur_ts) inviaImp();
-  Object.keys(CARICO).forEach((n) => { if (CARICO[n] && CARICO[n].ts) invia({ k: "p", s: Number(n), ts: CARICO[n].ts, x: CARICO[n] }); });
-  Object.values(OPER).forEach((o) => { if (o && o.dev === DEV) invia({ k: "o", ts: o.ts, x: o }); });   // durata e controlli GDOP: anche a chi apre il file dopo 12 ore
-  SYNC.inviato = Date.now(); scrivi(K_SYNC + st.prog, SYNC);
+async function rimandaPropri() {
+  if (!IMP.condividi || rimandaPropri.in || Date.now() - (SYNC.inviato || 0) < 6 * 3600000) return;
+  rimandaPropri.in = true;
+  const prog = st.prog;
+  try {
+    // 2.6.2: ognuno rimanda i dati scritti da lui (il capo squadra tutto), con le ore di modifica originali,
+    // in pochi pacchi e dopo i messaggi nuovi: il rinvio non blocca piu' PRONTO, VIA e FINE
+    const tutto = vedoTutto(), mm = [];
+    Object.keys(REG).forEach((k) => {
+      const x = REG[k]; if (!x || !x.ts || (!tutto && x.da !== DEV)) return;
+      if (!x.t) { x.t = {}; for (const g in GRUPPI) x.t[g] = x.ts; }
+      const i = k.indexOf("|");
+      mm.push(msgVertice(Number(k.slice(0, i)), k.slice(i + 1), x));
+    });
+    Object.values(CTRL).forEach((c) => { if (tutto || c.da === DEV) mm.push({ k: "c", ts: c.ts, x: Object.assign({}, c, { da: undefined }) }); });
+    if (IMP.ts || IMP.dur_ts) mm.push(msgImp());   // durata e controlli GDOP: anche a chi apre il file dopo 12 ore
+    Object.keys(CARICO).forEach((n) => { if (CARICO[n] && CARICO[n].ts) mm.push({ k: "p", s: Number(n), ts: CARICO[n].ts, x: CARICO[n] }); });
+    Object.values(OPER).forEach((o) => { if (o && o.dev === DEV) mm.push({ k: "o", ts: o.ts, x: o }); });
+    const pp = await pacchi(mm);
+    if (st.prog !== prog || !IMP.condividi) return;
+    OUT = OUT.filter((x) => !(x.l && x.t === CANALE));   // pacchi di un rinvio precedente ancora in coda: i nuovi li contengono gia'
+    pp.forEach((x) => invia(x, true));
+    SYNC.inviato = Date.now(); scrivi(K_SYNC + prog, SYNC);
+  } catch (e) {} finally { rimandaPropri.in = false; }
 }
-function avviaCondivisione() { inLinea = null; rimandaPropri(); svuota(); ricevi(); }
+function avviaCondivisione() {
+  inLinea = null;
+  // primo avvio della 2.6.2: si rilegge il canale (le ultime 12 ore) per avere anche i pacchi che la 2.6.1 ignorava
+  if (!SYNC.v262) { SYNC.v262 = 1; SYNC.ultimo = ""; scrivi(K_SYNC + st.prog, SYNC); }
+  riordinaCoda(); rimandaPropri(); svuota(); ricevi();
+}
 function aggiornaVista() {
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || document.querySelector(".dialogo")) { aggiornaVista.dopo = true; return; }
@@ -1051,7 +1200,7 @@ function aggiornaVista() {
   if (["sessioni", "dettaglio", "registro", "operatore"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
 setInterval(() => { ricevi(); svuota(); if (aggiornaVista.dopo) aggiornaVista(); }, 15000);
-window.addEventListener("online", () => { svuota(); ricevi(); });
+window.addEventListener("online", () => { if (LIMITE) pausaInvio = 0; svuota(); ricevi(); });   // connessione nuova: il limite puo' essere un altro
 window.addEventListener("offline", () => segnaLinea(false));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { ricevi(); svuota(); schermoAcceso(true); } });
 
@@ -1235,8 +1384,8 @@ window.chiediGdop = (sn, nomeP, k, prev) => {
     <div class="tenue">Sessione ${sn} · ${esc(nomeP)}${v && !mioV ? " (" + esc(nomeOpV(s, v)) + ")" : ""}${k ? " · controllo n. " + k + " delle " + hhmm(prev) : " · controllo in piu'"}</div>
     <div class="interr" style="border:0;padding-bottom:0"><div>Controller non disponibile</div><input type="checkbox" id="g-senza"></div>
     <div id="g-con"><div class="riga" style="gap:8px">
-      <div style="flex:1"><label class="campo">GDOP</label><input type="number" inputmode="decimal" step="0.1" id="g-gdop"></div>
-      <div style="flex:1"><label class="campo">Satelliti</label><input type="number" inputmode="numeric" step="1" id="g-sat"></div></div></div>
+      <div style="flex:1"><label class="campo">GDOP</label><input type="text" inputmode="decimal" autocomplete="off" id="g-gdop"></div>
+      <div style="flex:1"><label class="campo">Satelliti</label><input type="text" inputmode="numeric" autocomplete="off" id="g-sat"></div></div></div>
     <div id="g-no" hidden><label class="campo">Motivo</label><select id="g-mot">${MOTIVI.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("")}</select>
       <div class="interr" style="border:0"><div>Anche per i prossimi controlli di questo vertice<div class="tenue">non li chiede piu' e nel registro risultano "non verificabile"</div></div><input type="checkbox" id="g-tutti"></div></div>
     <label class="campo">Note</label><input type="text" id="g-nota" placeholder="es. perdita segnale, ostacoli">
@@ -1245,7 +1394,7 @@ window.chiediGdop = (sn, nomeP, k, prev) => {
   d.addEventListener("click", (e) => {
     const x = e.target.dataset.x; if (!x) return;
     if (x === "ok") {
-      const num = (q) => { const t = $(q).value.replace(",", ".").trim(); return t === "" ? null : Number(t); };
+      const num = (q) => { const t = $(q).value.replace(",", ".").trim(); return t === "" || !isFinite(Number(t)) ? null : Number(t); };
       const senza = $("#g-senza").checked, g = senza ? null : num("#g-gdop");
       if (!senza && (g == null || !(g > 0))) { toast("Scrivi il GDOP, oppure spunta Controller non disponibile"); $("#g-gdop").focus(); return; }
       const t = Date.now();
@@ -1398,11 +1547,11 @@ function vRegistro(m) {
 function vImpostazioni() {
   const n = (x) => String(x == null ? "" : x).replace(".", ",");
   return `<div class="scheda"><b>Impostazioni della campagna</b>
-    <div class="interr"><div>Stato condiviso tra i telefoni<div class="tenue">${IMP.condividi ? (inLinea ? "in linea" : "non in linea: i dati partono quando torna internet") + (OUT.length ? " · " + OUT.length + " da inviare" : "") : "spento: i dati restano solo qui"}</div></div><input type="checkbox" id="i-cond" ${IMP.condividi ? "checked" : ""}></div>
-    ${vedoTutto() ? `<div class="interr"><div>Durata della sessione (min)<div class="tenue">fine = ultimo ricevitore partito + durata · dal file: ${durataFile()} min${IMP.dur_ts ? ` · <a class="link" href="#" id="i-durfile">torna a quella del file</a>` : ""}</div></div><input type="number" inputmode="numeric" id="i-dur" value="${n(durata())}"></div>`
+    <div class="interr"><div>Stato condiviso tra i telefoni<div class="tenue">${IMP.condividi ? (LIMITE ? "limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera" + (LIMITE.fino ? " (" + hhmm(LIMITE.fino) + ")" : "") + ", o subito se cambi connessione (spegni e riaccendi i dati mobili)" : inLinea ? "in linea" : "non in linea: i dati partono quando torna internet") + (OUT.length ? " · " + OUT.length + " da inviare" : "") : "spento: i dati restano solo qui"}</div></div><input type="checkbox" id="i-cond" ${IMP.condividi ? "checked" : ""}></div>
+    ${vedoTutto() ? `<div class="interr"><div>Durata della sessione (min)<div class="tenue">fine = ultimo ricevitore partito + durata · dal file: ${durataFile()} min${IMP.dur_ts ? ` · <a class="link" href="#" id="i-durfile">torna a quella del file</a>` : ""}</div></div><input type="text" inputmode="numeric" autocomplete="off" id="i-dur" value="${n(durata())}"></div>`
       : `<div class="interr"><div>Durata della sessione<div class="tenue">${IMP.dur_ts ? "cambiata dal capo squadra" : "dal file delle sessioni"} · la cambia solo il capo squadra</div></div><b>${durata()} min</b></div>`}
-    <div class="interr"><div>Controllo GDOP ogni (min)<div class="tenue">0 = nessun controllo a tempo</div></div><input type="number" inputmode="numeric" id="i-gmin" value="${n(IMP.gdop_min)}"></div>
-    <div class="interr"><div>Soglia GDOP<div class="tenue">oltre: avviso e "oltre soglia" nel registro</div></div><input type="number" inputmode="decimal" step="0.1" id="i-gsog" value="${n(IMP.gdop_soglia)}"></div>
+    <div class="interr"><div>Controllo GDOP ogni (min)<div class="tenue">0 = nessun controllo a tempo</div></div><input type="text" inputmode="numeric" autocomplete="off" id="i-gmin" value="${n(IMP.gdop_min)}"></div>
+    <div class="interr"><div>Soglia GDOP<div class="tenue">oltre: avviso e "oltre soglia" nel registro</div></div><input type="text" inputmode="decimal" autocomplete="off" id="i-gsog" value="${n(IMP.gdop_soglia)}"></div>
     <div class="interr"><div>Suono degli allarmi</div><input type="checkbox" id="i-suono" ${IMP.suono ? "checked" : ""}></div>
     <div class="interr"><div>Schermo acceso durante le sessioni<div class="tenue">a schermo spento l'app non puo' suonare</div></div><input type="checkbox" id="i-schermo" ${IMP.schermo ? "checked" : ""}></div>
     <div class="bottoni"><button class="b2" id="i-prova">Prova allarme</button></div>
@@ -1494,6 +1643,7 @@ window.esporta = async (tipo) => {
 };
 
 /* ---------------------------------------------------------------- dialogo */
+let HANT_OK = "";   // altezza oltre 5 m gia' confermata (vertice e valore)
 function chiedi(html, si, fai, pericolo) {
   const d = document.createElement("div"); d.className = "dialogo";
   d.innerHTML = `<div class="box"><div style="margin-bottom:14px">${html}</div><div class="bottoni"><button class="b2" data-x="no">Annulla</button><button class="b ${pericolo ? "rosso" : ""}" data-x="si">${esc(si)}</button></div></div>`;
