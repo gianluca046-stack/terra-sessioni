@@ -124,10 +124,11 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.3";
+const VERSIONE = "2.6.4";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
+const K_VISTI = "terra_sess_visti_";   // 2.6.4: per ogni telefono, ultimo messaggio ricevuto e versione dell'app
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* testo come stringa JavaScript dentro onclick="...": regge apostrofi e virgolette nei nomi (es. Sant'Angelo) */
@@ -248,7 +249,10 @@ const EN_RX = [
 ];
 const EN_FRASI = [
   ["solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo", "team leader only · shown in the sessions and in the log on every phone; if the operator writes their own name on their phone, theirs is used"],
-  ["Nomi dei ricevitori", "Receiver names"], ["fatta il ", "done on "], ["iniziata il ", "started on "], ["Nome del ric. ", "Name removed from rec. "], [" tolto", ""],
+  ["Nomi dei ricevitori", "Receiver names"], ["Dati sul telefono", "Data on the phone"], ["protetti: il telefono non li cancella da solo", "protected: the phone will not delete them by itself"],
+  ["non protetti: il telefono li puo' cancellare se manca spazio. Installa l'app sulla schermata Home ed esporta il registro ogni sera", "not protected: the phone may delete them when space runs out. Install the app on the Home screen and export the log every evening"],
+  ["E' pronta la versione ", "Version ready: "], ["meglio aggiornare a sessione ferma", "better to update when no session is running"], ["Aggiorna", "Update"],
+  ["questo telefono", "this phone"], ["nessun telefono", "no phone"], ["⚠ versione vecchia, da aggiornare", "⚠ old version, update it"], ["mai sentito", "never heard"], ["ultimo messaggio alle ", "last message at "], ["ultimo messaggio il ", "last message on "], ["fatta il ", "done on "], ["iniziata il ", "started on "], ["Nome del ric. ", "Name removed from rec. "], [" tolto", ""],
   ["limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera", "ntfy.sh limit reached: 250 messages a day per connection. The data stays queued and is sent automatically when it resets"],
   [", o subito se cambi connessione (spegni e riaccendi i dati mobili)", ", or right away if you change connection (turn mobile data off and on)"], ["limite messaggi finito", "message limit reached"],
   ["fine = ultimo ricevitore partito + durata", "end = last receiver started + duration"],
@@ -302,6 +306,8 @@ let st = Object.assign({ prog: null, vista: "sessioni", oper: "", sess: null, pu
 let P = null, REG = {};          // progetto aperto e registro (per "sessione|punto")
 let pos = null, guarda = null, rotta = null;  // posizione GPS e direzione del telefono
 let CARICO = {}, OPER = {}, NOME = leggi(K_NOME, "");   // presa in carico delle sessioni, chi c'e' su ogni ricevitore, il mio nome
+let PROTETTI = null;   // 2.6.4: dati protetti dal browser (true/false), null se il telefono non lo dice
+let VISTI = {};   // 2.6.4: { telefono: { t: ultimo messaggio ricevuto, v: versione dell'app } }
 let CTRL = {}, IMP = {}, OUT = [], SYNC = { ultimo: "", inviato: 0 }, SUONATI = {}, CANALE = "", inLinea = null;  // controlli, impostazioni, condivisione
 let DEV = leggi(K_DEV, ""); if (!DEV) { DEV = Math.random().toString(36).slice(2, 10); scrivi(K_DEV, DEV); }
 function impBase() { return { condividi: true, durata: durataFile(), dur_ts: 0, gdop_min: 0, gdop_soglia: 6, suono: true, schermo: true, ts: 0 }; }
@@ -379,6 +385,7 @@ function apriProgetto(id) {
   SUONATI = P ? leggi(K_SUON + id, {}) : {};
   CARICO = P ? leggi(K_CAR + id, {}) : {};
   OPER = P ? leggi(K_OPER + id, {}) : {};
+  VISTI = P ? leggi(K_VISTI + id, {}) : {};
   CANALE = P ? "terra-" + impronta(JSON.stringify(P)) : "";
   if (P && st.oper && st.oper !== "*") {
     if (modoSquadre()) { const p = mioPosto(), q = p && squadre()[p.sq]; if (!q || p.ric > q.ricevitori) st.oper = ""; }
@@ -515,7 +522,7 @@ window.togliProg = (i) => {
   chiedi(`Elimino la campagna <b>${esc(progetti[i].nome)}</b> e il suo registro da questo telefono?<br><span class="tenue">Esporta prima il registro se ti serve.</span>`, "Elimina", () => {
     const p = progetti.splice(i, 1)[0];
     // tutto della campagna: registro, controlli, impostazioni, coda, canale, allarmi gia' suonati e foto
-    [K_REG, K_CTRL, K_IMP, K_OUT, K_SYNC, K_SUON].forEach((k) => { try { localStorage.removeItem(k + p.id); } catch (e) {} });
+    [K_REG, K_CTRL, K_IMP, K_OUT, K_SYNC, K_SUON, K_VISTI].forEach((k) => { try { localStorage.removeItem(k + p.id); } catch (e) {} });
     fotoTogliProg(p.id).catch(() => {});
     scrivi(K_PROG, progetti);
     if (st.prog === p.id) { P = null; st.prog = null; REG = {}; CTRL = {}; OUT = []; SUONATI = {}; CANALE = ""; }
@@ -545,7 +552,7 @@ function vOperatore(m) {
         h += `<p class="tenue" style="margin:12px 0 4px;font-weight:600">${esc(q.nome)}</p>`;
         for (let k = 1; k <= q.ricevitori; k++) {
           const o = OPER[i + "." + k];
-          h += `<div class="interr"><div>Ric. ${k}</div><input type="text" class="nomeric" data-sq="${i}" data-ric="${k}" value="${esc(o && o.nome || "")}" placeholder="es. Mario Rossi" autocomplete="off" style="flex:1;max-width:60%"></div>`;
+          h += `<div class="interr"><div>Ric. ${k}<div class="tenue">${esc(statoTel(i, k))}</div></div><input type="text" class="nomeric" data-sq="${i}" data-ric="${k}" value="${esc(o && o.nome || "")}" placeholder="es. Mario Rossi" autocomplete="off" style="flex:1;max-width:60%"></div>`;
         }
       });
       h += `</div>`;
@@ -588,8 +595,34 @@ window.scegliPosto = (sq, ric) => {
 };
 function presenza() {
   const p = mioPosto(); if (!p) return;
-  const x = { key: p.sq + "." + p.ric, nome: NOME, dev: DEV, ts: Date.now() };
+  const x = { key: p.sq + "." + p.ric, nome: NOME, dev: DEV, ts: Date.now(), ver: VERSIONE };   // ver: dalla 2.6.4, le versioni prima la ignorano
   OPER[x.key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
+}
+/* 2.6.4: all'apertura il telefono dice al capo squadra che versione ha (al massimo un messaggio ogni 6 ore) */
+function annunciaVersione() {
+  const p = mioPosto(); if (!p || !IMP.condividi) return;
+  const key = p.sq + "." + p.ric, o = OPER[key];
+  if (o && o.dev && o.dev !== DEV) return;                                           // il posto ora e' di un altro telefono
+  if (o && o.ver === VERSIONE && Date.now() - (o.ts || 0) < 6 * 3600000) return;     // gia' detto da poco
+  const x = { key, nome: (o && o.nome) || NOME, dev: DEV, ts: Date.now(), ver: VERSIONE };
+  OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
+}
+/* 2.6.4: ultimo contatto (ms) e versione di un telefono; true se e' cambiato qualcosa */
+function visto(dev, t, ver) {
+  const v = VISTI[dev] || (VISTI[dev] = { t: 0, v: "" }); let c = false;
+  if (t && t > (v.t || 0)) { v.t = t; c = true; }
+  if (ver && ver !== v.v) { v.v = ver; c = true; if (st.prog) scrivi(K_VISTI + st.prog, VISTI); }
+  return c;
+}
+/* 2.6.4: per il capo squadra, come sta il telefono che ha un ricevitore */
+function statoTel(sq, ric) {
+  const o = OPER[sq + "." + ric], p = mioPosto();
+  if (p && p.sq === sq && p.ric === ric) return "questo telefono · " + VERSIONE;
+  if (!o || !o.dev || o.dev === DEV) return "nessun telefono";
+  const v = VISTI[o.dev] || {}, t = v.t || 0;
+  const d = new Date(t), gg = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  const quando = !t ? "mai sentito" : "ultimo messaggio " + (oggi() === gg + "/" + d.getFullYear() ? "alle " + hhmm(t) : "il " + gg + " alle " + hhmm(t));
+  return (v.v ? v.v : "⚠ versione vecchia, da aggiornare") + " · " + quando;
 }
 function lasciaPosto() {
   const p = mioPosto(); if (!p) return;
@@ -1101,13 +1134,14 @@ async function ricevi() {
     if (r.status === 429) { troppe(r, false); return; }
     if (!r.ok) { segnaLinea(false); return; }
     if (st.prog !== prog) return;
-    let cambia = false;
+    let cambia = false, visti = false;
     for (const l of r.testo.split("\n")) {
       if (!l.trim()) continue;
       let e, m = null; try { e = JSON.parse(l); } catch (x) { continue; }
       if (e.event !== "message") continue;
       try { m = JSON.parse(e.message); } catch (x) {}
       if (m && m.v === 1 && m.d !== DEV) {
+        if (typeof m.d === "string" && e.time && visto(m.d, e.time * 1000)) visti = true;   // 2.6.4: ultimo contatto del telefono
         if (m.k === "b" && typeof m.z === "string") {     // pacco compresso del rinvio
           let x = null; if (ZIP) try { x = JSON.parse(await decomprimi(m.z)); } catch (er) {}
           if (st.prog !== prog) return;
@@ -1118,6 +1152,7 @@ async function ricevi() {
       SYNC.ultimo = e.id;
     }
     scrivi(K_SYNC + prog, SYNC); segnaLinea(true);
+    if (visti) scrivi(K_VISTI + prog, VISTI);
     if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
   } catch (e) { segnaLinea(false); } finally { ricevi.in = false; }
 }
@@ -1161,6 +1196,7 @@ function applica(m) {
   if (m.k === "o" && m.x && m.x.key) {
     const cur = OPER[m.x.key];
     if (cur && (cur.ts || 0) >= (m.x.ts || 0)) return false;
+    if (m.x.ver && m.x.dev && m.x.dev === m.d) visto(m.d, 0, String(m.x.ver));   // 2.6.4: versione dell'app di quel telefono
     OPER[m.x.key] = { key: m.x.key, nome: m.x.nome || "", dev: m.x.dev || m.d, ts: m.x.ts || 0 };
     return true;
   }
@@ -1231,7 +1267,7 @@ function avviaCondivisione() {
   inLinea = null;
   // primo avvio della 2.6.2: si rilegge il canale (le ultime 12 ore) per avere anche i pacchi che la 2.6.1 ignorava
   if (!SYNC.v262) { SYNC.v262 = 1; SYNC.ultimo = ""; scrivi(K_SYNC + st.prog, SYNC); }
-  riordinaCoda(); rimandaPropri(); svuota(); ricevi();
+  riordinaCoda(); rimandaPropri(); annunciaVersione(); svuota(); ricevi();
 }
 function aggiornaVista() {
   const a = document.activeElement;
@@ -1588,6 +1624,7 @@ function vImpostazioni() {
   const n = (x) => String(x == null ? "" : x).replace(".", ",");
   return `<div class="scheda"><b>Impostazioni della campagna</b>
     <div class="interr"><div>Stato condiviso tra i telefoni<div class="tenue">${IMP.condividi ? (LIMITE ? "limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera" + (LIMITE.fino ? " (" + hhmm(LIMITE.fino) + ")" : "") + ", o subito se cambi connessione (spegni e riaccendi i dati mobili)" : inLinea ? "in linea" : "non in linea: i dati partono quando torna internet") + (OUT.length ? " · " + OUT.length + " da inviare" : "") : "spento: i dati restano solo qui"}</div></div><input type="checkbox" id="i-cond" ${IMP.condividi ? "checked" : ""}></div>
+    ${PROTETTI == null ? "" : `<div class="interr"><div>Dati sul telefono<div class="tenue">${PROTETTI ? "protetti: il telefono non li cancella da solo" : "non protetti: il telefono li puo' cancellare se manca spazio. Installa l'app sulla schermata Home ed esporta il registro ogni sera"}</div></div><b>${PROTETTI ? "&#10003;" : "!"}</b></div>`}
     ${vedoTutto() ? `<div class="interr"><div>Durata della sessione (min)<div class="tenue">fine = ultimo ricevitore partito + durata · dal file: ${durataFile()} min${IMP.dur_ts ? ` · <a class="link" href="#" id="i-durfile">torna a quella del file</a>` : ""}</div></div><input type="text" inputmode="numeric" autocomplete="off" id="i-dur" value="${n(durata())}"></div>`
       : `<div class="interr"><div>Durata della sessione<div class="tenue">${IMP.dur_ts ? "cambiata dal capo squadra" : "dal file delle sessioni"} · la cambia solo il capo squadra</div></div><b>${durata()} min</b></div>`}
     <div class="interr"><div>Controllo GDOP ogni (min)<div class="tenue">0 = nessun controllo a tempo</div></div><input type="text" inputmode="numeric" autocomplete="off" id="i-gmin" value="${n(IMP.gdop_min)}"></div>
@@ -1697,6 +1734,35 @@ disegna();
 prendiCondiviso();
 window.addEventListener("resize", () => { if (st.vista === "schema") { vb = null; schemaDisegna(); } });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
+/* 2.6.4: dati protetti. Si chiede al browser di non cancellare da solo i dati della campagna (memoria piena,
+   iPhone che non apre il sito da giorni). PROTETTI: true / false / null se il telefono non lo dice */
+(async () => { try { if (navigator.storage && navigator.storage.persisted) PROTETTI = (await navigator.storage.persisted()) || (navigator.storage.persist ? await navigator.storage.persist() : false); } catch (e) {} })();
+/* 2.6.4: avviso di aggiornamento. Si legge la versione pubblicata da sw.js (pochi byte dal sito, non da ntfy):
+   se e' un'altra, una barra in basso permette di aggiornare con un tocco, quando si vuole (meglio a sessione ferma) */
+function controllaVersione() {
+  if (!navigator.onLine || $("#agg") || !/^https?:$/.test(location.protocol)) return;
+  fetch("sw.js", { cache: "no-store" }).then((r) => r.ok ? r.text() : "").then((t) => {
+    const m = /terra-sessioni-(\d+\.\d+(?:\.\d+)?)/.exec(t || ""); if (m && m[1] !== VERSIONE) avvisoAggiornamento(m[1]);
+  }).catch(() => {});
+}
+function avvisoAggiornamento(nuova) {
+  if ($("#agg")) return;
+  const d = document.createElement("div"); d.id = "agg";
+  d.style.cssText = "position:fixed;left:12px;right:12px;bottom:84px;z-index:50;background:#1F3A2E;color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.25)";
+  d.innerHTML = `<div style="flex:1">E' pronta la versione ${esc(nuova)}<div style="opacity:.8;font-size:13px">meglio aggiornare a sessione ferma</div></div><button class="b" id="agg-si">Aggiorna</button><button class="b2" id="agg-no" style="padding:8px 10px">&times;</button>`;
+  document.body.appendChild(d); traduciNodo(d);
+  $("#agg-no").addEventListener("click", () => d.remove());
+  $("#agg-si").addEventListener("click", async () => {
+    $("#agg-si").disabled = true;
+    // si riscaricano i file saltando la copia tenuta dal telefono (GitHub Pages la tiene 10 minuti), poi si ricarica
+    await Promise.all(["./", "index.html", "sw.js", "manifest.webmanifest"].map((u) => fetch(u, { cache: "reload" }).catch(() => {})));
+    try { const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) await r.update(); } catch (e) {}
+    location.reload();
+  });
+}
+setTimeout(controllaVersione, 5000);
+setInterval(controllaVersione, 30 * 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") controllaVersione(); });
 </script>
 </body>
 </html>
