@@ -126,6 +126,30 @@
   .mg select, .mg-tutte select { width: auto; min-width: 130px; padding: 4px 6px; font-size: 13.5px; }
   .mg-cerca { max-width: 260px; padding: 7px 10px !important; font-size: 14px !important; }
   @media (max-width: 1250px) { .mg { grid-template-columns: 1fr; } }
+  .mg-tutte .stato.clic { cursor: pointer; user-select: none; }
+  .pall { display: flex; gap: 5px; margin: 1px 0 5px; }
+  .pall i { width: 13px; height: 13px; border-radius: 50%; display: block; background: #fff; border: 2px solid #C9CEC6; }
+  .pall i.pro { background: #9CC9AE; border-color: #6FAE88; }
+  .pall i.mis { background: var(--arancio); border-color: var(--arancio); animation: pulsa 1.2s ease-in-out infinite; }
+  .pall i.fin { background: var(--verde); border-color: var(--verde); }
+  .pall i.cap { box-shadow: 0 0 0 2px #fff inset; }
+  .bar-t { font-size: 12px; display: block; margin-top: 2px; }
+  .mg-tutte tr.corso .bar-t { color: #B35F0C; font-weight: 700; font-size: 13px; }
+  .mg-tutte .stato.clic:hover { outline: 2px solid var(--verde); }
+  .mg-tutte .stato.sel { background: var(--verde); color: #fff; }
+  /* sessione in acquisizione: si vede da lontano */
+  .mg-tutte .stato.st-corso:not(.sel) { background: var(--arancio); color: #fff; font-size: 14px; padding: 6px 13px; box-shadow: 0 1px 4px rgba(232,137,43,.45); }
+  .mg-tutte .stato.st-corso:not(.sel)::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #fff; margin-right: 7px; vertical-align: 1px; animation: pulsa 1.2s ease-in-out infinite; }
+  @keyframes pulsa { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+  .mg-tutte tr.corso { background: #FFF4E6; }
+  .mg-tutte tr.corso td:first-child { box-shadow: inset 5px 0 0 var(--arancio); }
+  .mg-tutte tr.corso td { font-weight: 600; }
+  .mg-tutte tr.corso .bar { height: 13px; border-radius: 7px; }
+  .kpi .attn b { color: var(--arancio); }
+  .mg-tutte tr.sel { background: #EAF4EE; }
+  .mg-sel { position: sticky; top: -18px; z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--scuro2); color: #fff; border-radius: 10px; padding: 9px 12px; margin: 6px 0 8px; }
+  .mg-sel b { flex: 1 1 auto; }
+  .mg-sel button { border: 0; border-radius: 8px; padding: 7px 12px; font-size: 14px; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -153,7 +177,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.9";
+const VERSIONE = "2.6.10";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -760,9 +784,24 @@ function cellaVert(s, v) {
   if (r.pronto_ts) return `<span style="color:var(--verde);font-weight:700">pronto ${hhmm(r.pronto_ts)}</span>`;
   return `<span class="tenue">in attesa</span>`;
 }
+/* 2.6.10: quanto e' avanti l'acquisizione (0-100): dall'ultimo ricevitore partito alla fine prevista;
+   finche' non sono partiti tutti si conta dal primo, senza arrivare a 100 */
+function percAcq(s) {
+  if (statoSess(s) === "fatta") return 100;
+  const D = durata() * 60000, now = Date.now(), f = finePrevista(s);
+  if (f) return Math.max(0, Math.min(100, Math.round(100 * (now - (f - D)) / D)));
+  const ii = s.vertici.map((v) => iniTs(s, REG[s.n + "|" + v.punto])).filter(Boolean);
+  return ii.length ? Math.max(0, Math.min(99, Math.round(100 * (now - Math.min(...ii)) / D))) : 0;
+}
+function pallini(s) {
+  return `<div class="pall">${s.vertici.map((v) => { const r = REG[s.n + "|" + v.punto] || {};
+    const [c, d] = r.fine ? ["fin", "finito alle " + r.fine] : r.chiusa ? ["fin cap", "chiuso dal capo"] : iniTs(s, r) ? ["mis", "in misura dalle " + (r.inizio || "")] : r.pronto_ts ? ["pro", "pronto alle " + hhmm(r.pronto_ts)] : ["att", "in attesa"];
+    return `<i class="${c}" title="Ric. ${v.ric} · ${esc(v.punto)}: ${esc(d)}"></i>`; }).join("")}</div>`;
+}
 function barra(s) {
-  const n = s.vertici.length || 1, ch = finiti(s), pa = Math.max(0, partiti(s) - ch), pr = Math.max(0, pronti(s) - partiti(s));
-  return `<div class="bar" title="${ch} chiusi · ${pa} in misura · ${pr} pronti su ${n}"><i style="width:${100 * ch / n}%;background:var(--verde)"></i><i style="width:${100 * pa / n}%;background:var(--arancio)"></i><i style="width:${100 * pr / n}%;background:#9CC9AE"></i></div>`;
+  const stt = statoSess(s), p = percAcq(s), f = finePrevista(s);
+  const testo = stt === "fatta" ? "completata" : stt === "corso" ? p + "%" + (f ? " · fine alle " + hhmm(f) : " · partiti " + partiti(s) + " di " + s.vertici.length) : "";
+  return `<div class="bar" title="acquisizione ${p}%"><i style="width:${p}%;background:${stt === "fatta" ? "var(--verde)" : "var(--arancio)"}"></i></div>${testo ? `<span class="tenue bar-t">${esc(testo)}</span>` : ""}`;
 }
 function telInfo(sq, ric) {
   const o = OPER[sq + "." + ric], v = o && o.dev ? VISTI[o.dev] || {} : {};
@@ -785,7 +824,7 @@ function vManager(m) {
     <button class="b2" onclick="vai('progetti')">Campagne</button></div>
     <div class="kpi">
       <div><b>${conta.fatta}<span style="font-size:15px"> / ${tutte.length}</span></b><span>sessioni fatte</span></div>
-      <div class="${conta.corso ? "attn" : ""}"><b>${conta.corso}</b><span>in corso</span></div>
+      <div class="${conta.corso ? "attn" : ""}"><b>${conta.corso}</b><span>in acquisizione</span></div>
       <div><b>${conta.dafare}</b><span>da fare</span></div>
       ${modoSquadre() ? `<div class="${vecchi ? "attn" : ""}"><b>${posti - vecchi}<span style="font-size:15px"> / ${posti}</span></b><span>telefoni alla ${esc(VERSIONE)}${vecchi ? " · " + vecchi + " da aggiornare" : ""}</span></div>` : ""}
       <div class="${OUT.length || inLinea === false ? "attn" : ""}"><b>${OUT.length}</b><span>${inLinea === false ? "non in linea" : "messaggi da inviare"}</span></div>
@@ -817,20 +856,43 @@ function vManager(m) {
   h += `<div class="scheda mg-tutte"><div class="riga" style="flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;flex:1">Tutte le sessioni</h3>
     <div class="filtri" style="margin:0;padding:0">${[["aperte", "Da chiudere"], ["corso", "In corso"], ["dafare", "Da fare"], ["fatta", "Fatte"], ["tutte", "Tutte"]].map(([k, l]) => `<button class="${k === f ? "att" : ""}" onclick="st.filtroMg='${k}';disegna()">${l}</button>`).join("")}</div>
     <input type="text" id="mg-cerca" class="mg-cerca" placeholder="Cerca sessione, vertice, squadra" value="${esc(st.cercaMg || "")}"></div>
+    ${SEL_MG.size ? `<div class="mg-sel"><b>${SEL_MG.size === 1 ? "1 sessione selezionata" : SEL_MG.size + " sessioni selezionate"}: ${[...SEL_MG].sort((a, b) => a - b).join(", ")}</b>
+      <button style="background:#fff;color:var(--scuro)" onclick="SEL_MG.clear();disegna()">Annulla</button>
+      <button style="background:var(--verde);color:#fff" onclick="segnaFatteMg()">&#10003; Segna fatte</button></div>`
+      : `<div class="tenue" style="margin:2px 2px 8px;display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span>Clic sullo stato di una o piu' sessioni per segnarle fatte insieme.</span><span class="pall" style="margin:0;align-items:center;gap:4px"><i class="att"></i>in attesa <i class="pro" style="margin-left:8px"></i>pronto <i class="mis" style="margin-left:8px;animation:none"></i>in misura <i class="fin" style="margin-left:8px"></i>finito</span><span>· la barra: tempo di acquisizione</span></div>`}
     <table><tr><th>N.</th><th>Sessione</th><th>Previsto</th><th>Vertici</th>${modoSquadre() ? "<th>Squadra</th>" : ""}<th>Avanzamento</th><th>Stato</th><th>Fatta il</th><th></th></tr>
     ${lista.map((s) => { const stt = statoSess(s), sq = caricoDi(s);
-      return `<tr class="cl" onclick="if(!event.target.closest('select,button'))apriSess(${s.n})"><td><span class="num" style="display:inline-flex;min-width:30px;height:28px;font-size:13px;background:${esc(s.colore || "#2F6B4F")}">${s.n}</span></td>
+      const sel = SEL_MG.has(s.n), puo = stt !== "fatta";
+      return `<tr class="cl${sel ? " sel" : ""}${stt === "corso" && !sel ? " corso" : ""}" onclick="if(!event.target.closest('select,button,.stato'))apriSess(${s.n})"><td><span class="num" style="display:inline-flex;min-width:30px;height:28px;font-size:13px;background:${esc(s.colore || "#2F6B4F")}">${s.n}</span></td>
       <td><b>${esc(nomeExtra(s) || "Sessione " + s.n)}</b></td><td style="white-space:nowrap">${esc(s.data || "")}<div class="tenue" style="font-size:12.5px">${esc(s.inizio)} - ${esc(s.fine)}</div></td>
       <td class="tenue" style="font-size:13px">${esc(s.vertici.map((v) => v.punto).join(", "))}</td>
       ${modoSquadre() ? `<td>${stt === "fatta" ? esc(sq != null ? nomeSq(sq) : "") : `<select onchange="assegnaMg(${s.n}, this.value)"><option value="">${sq == null ? "libera" : "lascia libera"}</option>${squadre().map((qq, i) => `<option value="${i}" ${sq === i ? "selected" : ""}>${esc(qq.nome)}</option>`).join("")}</select>`}</td>` : ""}
-      <td>${barra(s)}<span class="tenue" style="font-size:12px">${finiti(s)} / ${s.vertici.length} chiusi</span></td>
-      <td><span class="stato st-${stt}">${NOMI_STATO[stt]}</span></td><td class="tenue" style="font-size:13px">${esc(rigaFattaIl(s, stt, true))}</td>
-      <td>${stt !== "fatta" && (partiti(s) || pronti(s)) ? `<button class="b2" style="padding:5px 9px;font-size:13px" onclick="segnaFatta(${s.n})">Segna fatta</button>` : ""}</td></tr>`; }).join("")}
+      <td>${pallini(s)}${barra(s)}</td>
+      <td>${puo ? `<span class="stato st-${stt} clic${sel ? " sel" : ""}" title="clic: seleziona per segnarla fatta" onclick="selMg(${s.n})">${sel ? "&#10003; da segnare fatta" : stt === "corso" ? "in acquisizione" : "&#9744; " + NOMI_STATO[stt]}</span>` : `<span class="stato st-${stt}">${NOMI_STATO[stt]}</span>`}</td><td class="tenue" style="font-size:13px">${esc(rigaFattaIl(s, stt, true))}</td>
+      <td>${stt === "fatta" && s.vertici.some((v) => { const r = REG[s.n + "|" + v.punto]; return r && r.chiusa && !r.fine; }) ? `<button class="b2" style="padding:5px 9px;font-size:13px" onclick="riapriSess(${s.n})">Riapri</button>` : ""}</td></tr>`; }).join("")}
     </table>${lista.length ? "" : '<div class="vuoto">Nessuna sessione</div>'}</div>`;
   m.innerHTML = h;
   const c = $("#mg-cerca");
   c.addEventListener("input", () => { st.cercaMg = c.value; clearTimeout(c._t); c._t = setTimeout(() => { disegna(); const d = $("#mg-cerca"); if (d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); } }, 350); });
 }
+/* 2.6.10: nel Manager il capo squadra seleziona le sessioni con un clic sullo stato e le segna fatte tutte insieme */
+const SEL_MG = new Set();
+window.selMg = (sn) => { const s = sessione(sn); if (!s || statoSess(s) === "fatta") return; if (SEL_MG.has(sn)) SEL_MG.delete(sn); else SEL_MG.add(sn); disegna(); };
+window.segnaFatteMg = () => {
+  if (!soloCapo()) return;
+  const ss = [...SEL_MG].map(sessione).filter((s) => s && statoSess(s) !== "fatta").sort((a, b) => a.n - b.n);
+  if (!ss.length) { SEL_MG.clear(); disegna(); return; }
+  const nv = ss.reduce((a, s) => a + s.vertici.filter((v) => !chiuso(REG[s.n + "|" + v.punto])).length, 0);
+  chiedi(`<div>Segno fatte <b>${ss.length === 1 ? "la sessione " + ss[0].n : ss.length + " sessioni"}</b>${ss.length > 1 ? ": " + ss.map((s) => s.n).join(", ") : ""}?</div>
+    <div class="tenue" style="margin-top:6px">${nv} vertici senza fine diventano "chiusi dal capo": l'ora di fine non si inventa, nel registro resta vuota con la nota. Le ore gia' segnate restano. Si possono riaprire.</div>`,
+    ss.length === 1 ? "Segna fatta" : "Segna fatte " + ss.length, () => {
+      const now = Date.now();
+      ss.forEach((s) => s.vertici.forEach((v) => { if (chiuso(REG[s.n + "|" + v.punto])) return; const x = reg(s.n, v.punto), p0 = snap(x); x.chiusa = now; registrato(s, v.punto, p0); }));
+      SEL_MG.clear();
+      toast(ss.length === 1 ? "Sessione " + ss[0].n + " segnata fatta" : ss.length + " sessioni segnate fatte"); disegna();
+    });
+};
+setInterval(() => { if (st.vista === "manager" && P && P.sessioni.some((s) => statoSess(s) === "corso")) aggiornaVista(); }, 30000);   // 2.6.10: percentuali
 window.assegnaMg = (sn, v) => {
   const s = sessione(sn); if (!s) return;
   if (v === "") { if (caricoDi(s) != null) lasciaSess(sn); else disegna(); return; }
