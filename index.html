@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.6";
+const VERSIONE = "2.6.7";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -1026,7 +1026,7 @@ function aggSchemaPos() {
    Ogni telefono manda a un canale comune (nome ricavato dal file delle sessioni) i vertici che registra, i
    controlli GDOP e le impostazioni; legge quelli degli altri ogni 15 secondi quando c'e' internet. Senza rete
    tutto resta in coda sul telefono e parte appena torna il segnale. Le foto non passano dal canale. */
-const NTFY = leggi("terra_sess_ntfy", "") || "https://ntfy.sh/";   // (il primo serve solo per le prove)
+const NTFY = leggi("terra_sess_ntfy", "") || "https://23-88-41-240.sslip.io/";   // 2.6.7: server ntfy di TERRA (ntfy.sh non accetta piu' invii dalle pagine web)   // (il primo serve solo per le prove)
 const dormi = (ms) => new Promise((r) => setTimeout(r, ms));
 function testata() {
   const el = $("#h-sub");
