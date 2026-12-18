@@ -98,6 +98,34 @@
   .interr { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ECEEEA; }
   .interr input[type=checkbox] { width: 24px; height: 24px; flex: 0 0 auto; }
   .interr input[type=number], .interr input[inputmode] { width: 90px; flex: 0 0 auto; text-align: right; }
+  /* 2.6.9: MANAGER per il PC (schermo largo, capo squadra) */
+  body.pc main { padding: 18px 26px 90px; }
+  body.pc main:not(.largo) > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+  nav button[hidden] { display: none; }
+  body.pc nav { justify-content: center; }
+  body.pc nav button { flex: 0 1 170px; }
+  body.pc .dialogo { align-items: center; }
+  body.pc .dialogo .box { border-radius: 16px; }
+  .mg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .mg-top h2 { margin: 0; font-size: 22px; flex: 1 1 auto; }
+  .mg-top .b2 { padding: 8px 12px; font-size: 14px; }
+  .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi > div { background: #fff; border: 1px solid var(--bordo); border-radius: 12px; padding: 10px 14px; }
+  .kpi b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 13px; color: var(--tenue); }
+  .kpi .attn { border-color: var(--arancio); background: #FFF6EC; }
+  .mg { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  .mg h3 { margin: 4px 2px 10px; font-size: 15px; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+  .mg table td, .mg table th, .mg-tutte td, .mg-tutte th { padding: 6px 6px; }
+  .mg-tutte { margin-top: 16px; }
+  .mg-tutte tr.cl { cursor: pointer; }
+  .mg-tutte tr.cl:hover, .mg tr.cl:hover { background: #F2F6F3; }
+  .bar { height: 8px; background: #EEF0EC; border-radius: 4px; overflow: hidden; display: flex; min-width: 90px; }
+  .bar i { display: block; height: 100%; }
+  .tel-ok { color: var(--verde); } .tel-old { color: var(--rosso); font-weight: 700; } .tel-zitto { color: #8A6400; }
+  .mg select, .mg-tutte select { width: auto; min-width: 130px; padding: 4px 6px; font-size: 13.5px; }
+  .mg-cerca { max-width: 260px; padding: 7px 10px !important; font-size: 14px !important; }
+  @media (max-width: 1250px) { .mg { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -111,6 +139,7 @@
   <button data-v="sessioni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Sessioni</button>
   <button data-v="schema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/><circle cx="12" cy="6" r="2"/><path d="M7.5 15.5 11 7.8M13 7.8l3.5 7.7M8 17h8"/></svg>Schema</button>
   <button data-v="registro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>Registro</button>
+  <button data-v="manager" id="nav-mg" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 3 2 4-5"/></svg>Manager</button>
   <button data-v="progetti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h7l2 2h9v10H3z"/></svg>Progetti</button>
 </nav>
 <div id="toast"></div>
@@ -124,7 +153,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.8";
+const VERSIONE = "2.6.9";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -503,8 +532,17 @@ function vai(v, extra) { Object.assign(st, extra || {}); st.vista = v; salvaStat
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => vai(b.dataset.v, { sess: b.dataset.v === "sessioni" ? null : st.sess })));
 $("#h-oper").addEventListener("click", () => vai("operatore"));
 
+/* 2.6.9: PC = finestra larga; il Manager lo vede solo il capo squadra. Con ?pc nell'indirizzo (icona del Desktop) si apre li' */
+let AVVIO_PC = /[?&]pc\b/.test(location.search);
+function suPc() { return window.innerWidth >= 1000; }
+function manager() { return suPc() && !!P && soloCapo(); }
 function disegna() {
   const m = $("#main");
+  document.body.classList.toggle("pc", suPc());
+  if (AVVIO_PC && P && soloCapo() && suPc()) { AVVIO_PC = false; if (st.vista === "sessioni" || st.vista === "progetti") st.vista = "manager"; }
+  if (st.vista === "manager" && !manager()) st.vista = "sessioni";
+  $("#nav-mg").hidden = !manager();
+  m.classList.toggle("largo", st.vista === "manager");
   if (!P && st.vista !== "progetti") st.vista = "progetti";
   $("#nav").hidden = !P;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("att", b.dataset.v === st.vista || (st.vista === "dettaglio" && b.dataset.v === "sessioni")));
@@ -512,7 +550,7 @@ function disegna() {
   testata();
   const ho = $("#h-oper"); ho.hidden = !chiediChi(); if (hoRic()) { const r2 = [mioPosto() ? nomeSq(mioPosto().sq) : "", st.capo ? "capo" : ""].filter(Boolean).join(" · "); ho.innerHTML = "<b>" + esc(io()) + "</b>" + (r2 ? "<small>" + esc(r2) + "</small>" : ""); } else ho.textContent = "Capo squadra";
   if (st.vista !== "schema" && st.vista !== "dettaglio") fermaGps();
-  ({ progetti: vProgetti, operatore: vOperatore, sessioni: vSessioni, dettaglio: vDettaglio, schema: vSchema, registro: vRegistro }[st.vista] || vSessioni)(m);
+  ({ progetti: vProgetti, operatore: vOperatore, sessioni: vSessioni, dettaglio: vDettaglio, schema: vSchema, registro: vRegistro, manager: vManager }[st.vista] || vSessioni)(m);
 }
 
 function vProgetti(m) {
@@ -710,6 +748,95 @@ function bloccoCarico(s) {
     ${puoLasciare(s) ? `<button class="b2" onclick="lasciaSess(${s.n})">Lascia</button>` : ""}</div>`;
 }
 
+/* ---------------------------------------------------------------- 2.6.9: MANAGER (PC, capo squadra)
+   Tutto in una pagina: numeri della campagna, sessioni in corso con le ore e il conto alla rovescia, squadre e
+   telefoni (versione, ultimo messaggio), tabella di tutte le sessioni con avanzamento, squadra e azioni.
+   Usa gli stessi dati e gli stessi messaggi delle altre viste: niente di nuovo da mandare agli altri telefoni. */
+function cellaVert(s, v) {
+  const r = REG[s.n + "|" + v.punto] || {};
+  if (r.fine) return `<span class="tel-ok">&#10003; ${esc(r.fine)}</span>`;
+  if (r.chiusa) return `<span class="tel-ok">&#10003;</span> <span class="tenue">chiuso dal capo</span>`;
+  if (r.inizio) return `<b>dalle ${esc(r.inizio)}</b>`;
+  if (r.pronto_ts) return `<span style="color:var(--verde);font-weight:700">pronto ${hhmm(r.pronto_ts)}</span>`;
+  return `<span class="tenue">in attesa</span>`;
+}
+function barra(s) {
+  const n = s.vertici.length || 1, ch = finiti(s), pa = Math.max(0, partiti(s) - ch), pr = Math.max(0, pronti(s) - partiti(s));
+  return `<div class="bar" title="${ch} chiusi · ${pa} in misura · ${pr} pronti su ${n}"><i style="width:${100 * ch / n}%;background:var(--verde)"></i><i style="width:${100 * pa / n}%;background:var(--arancio)"></i><i style="width:${100 * pr / n}%;background:#9CC9AE"></i></div>`;
+}
+function telInfo(sq, ric) {
+  const o = OPER[sq + "." + ric], v = o && o.dev ? VISTI[o.dev] || {} : {};
+  if (!o || !o.dev || o.dev === DEV) return { cl: "tenue", testo: "nessun telefono" };
+  const vecchio = !v.v || v.v !== VERSIONE, zitto = !v.t || Date.now() - v.t > 2 * 3600000;
+  return { cl: vecchio ? "tel-old" : zitto ? "tel-zitto" : "tel-ok", testo: statoTel(sq, ric), vecchio, zitto };
+}
+function vManager(m) {
+  const tutte = P.sessioni, conta = { dafare: 0, corso: 0, fatta: 0 };
+  tutte.forEach((s) => conta[statoSess(s)]++);
+  const attive = tutte.filter((s) => statoSess(s) !== "fatta" && (partiti(s) || pronti(s) || (caricoDi(s) != null && (CARICO[s.n].t0 || 0) > Date.now() - 18 * 3600000)));
+  let posti = 0, vecchi = 0, zitti = 0;
+  if (modoSquadre()) squadre().forEach((q, i) => { for (let k = 1; k <= q.ricevitori; k++) { const t = telInfo(i, k); if (t.testo === "nessun telefono") continue; posti++; if (t.vecchio) vecchi++; else if (t.zitto) zitti++; } });
+  const can = impronta(JSON.stringify(P)).slice(0, 4).toUpperCase();
+  let h = `<div class="mg-top"><h2>${esc(P.progetto || "Campagna")} <span class="tenue" style="font-size:14px;font-weight:400">· codice ${esc(can)} · ${esc($("#h-sub").textContent)}</span></h2>
+    <button class="b2" onclick="aggiornaOra()">&#8635; Aggiorna</button>
+    <button class="b2" onclick="vai('operatore')">Nomi dei ricevitori</button>
+    <button class="b2" onclick="vai('registro')">Registro</button>
+    <button class="b2" onclick="vai('schema')">Schema</button>
+    <button class="b2" onclick="vai('progetti')">Campagne</button></div>
+    <div class="kpi">
+      <div><b>${conta.fatta}<span style="font-size:15px"> / ${tutte.length}</span></b><span>sessioni fatte</span></div>
+      <div class="${conta.corso ? "attn" : ""}"><b>${conta.corso}</b><span>in corso</span></div>
+      <div><b>${conta.dafare}</b><span>da fare</span></div>
+      ${modoSquadre() ? `<div class="${vecchi ? "attn" : ""}"><b>${posti - vecchi}<span style="font-size:15px"> / ${posti}</span></b><span>telefoni alla ${esc(VERSIONE)}${vecchi ? " · " + vecchi + " da aggiornare" : ""}</span></div>` : ""}
+      <div class="${OUT.length || inLinea === false ? "attn" : ""}"><b>${OUT.length}</b><span>${inLinea === false ? "non in linea" : "messaggi da inviare"}</span></div>
+    </div><div class="mg"><div>`;
+  // sessioni in corso
+  h += `<h3>In corso adesso</h3>`;
+  if (!attive.length) h += `<div class="scheda tenue">Nessuna sessione in corso. Assegna una sessione a una squadra dalla tabella qui sotto.</div>`;
+  attive.forEach((s) => {
+    h += `<div class="scheda"><div class="riga"><div class="num" style="background:${esc(s.colore || "#2F6B4F")}">${s.n}</div>
+      <div style="flex:1;min-width:0"><div class="grande" style="font-size:17px">${esc(nomeSess(s))}</div><div class="tenue">${modoSquadre() ? (caricoDi(s) != null ? "<b>" + esc(nomeSq(caricoDi(s))) + "</b> · " : "libera · ") : ""}previsto ${esc(s.data || "")} ${esc(s.inizio)} - ${esc(s.fine)} · durata ${durata()} min</div></div>
+      <button class="b2" onclick="apriSess(${s.n})">Apri</button></div>
+      <table style="margin-top:8px"><tr><th>Ric.</th><th>Vertice</th><th>Operatore</th><th>Altezza</th><th>Stato</th></tr>
+      ${s.vertici.map((v) => { const r = REG[s.n + "|" + v.punto] || {}; return `<tr class="cl" style="cursor:pointer" onclick="st.punto=${js(v.punto)};apriSess(${s.n})"><td>${v.ric}</td><td><b>${esc(v.punto)}</b></td><td>${esc(nomeOpV(s, v))}</td><td>${r.hant != null ? Number(r.hant).toFixed(3).replace(".", ",") : '<span class="tenue">-</span>'}</td><td>${cellaVert(s, v)}</td></tr>`; }).join("")}
+      </table>${rigaFine(s, false)}${bottoneFatta(s)}</div>`;
+  });
+  h += `</div><div><h3>Squadre e telefoni</h3>`;
+  if (modoSquadre()) squadre().forEach((q, i) => {
+    const inC = tutte.filter((s) => caricoDi(s) === i && statoSess(s) !== "fatta").map((s) => s.n);
+    h += `<div class="scheda"><div class="riga"><b style="flex:1">${esc(q.nome)}</b><span class="tenue">${inC.length ? "sessione " + inC.join(", ") : "libera"}</span></div><table style="margin-top:6px">
+      ${Array.from({ length: q.ricevitori }, (_, j) => { const k = j + 1, o = OPER[i + "." + k], t = telInfo(i, k); return `<tr><td style="width:52px">Ric. ${k}</td><td><b>${esc(o && o.nome || "")}</b>${o && o.nome ? "" : '<span class="tenue">senza nome</span>'}<div class="${t.cl}" style="font-size:12.5px">${esc(t.testo)}</div></td></tr>`; }).join("")}
+      </table></div>`;
+  });
+  else h += `<div class="scheda">${(P.operatori || []).map((o, i) => `<div class="interr"><b>${esc(o)}</b><span class="tenue">ricevitore ${i + 1}</span></div>`).join("") || '<span class="tenue">Nessun operatore nel file</span>'}</div>`;
+  h += `</div></div>`;
+  // tutte le sessioni
+  const f = st.filtroMg || "aperte", q = (st.cercaMg || "").toLowerCase();
+  const lista = tutte.filter((s) => (f === "tutte" || (f === "aperte" ? statoSess(s) !== "fatta" : statoSess(s) === f)) &&
+    (!q || (String(s.n) + " " + nomeSess(s) + " " + s.vertici.map((v) => v.punto).join(" ") + " " + (caricoDi(s) != null ? nomeSq(caricoDi(s)) : "")).toLowerCase().includes(q)));
+  h += `<div class="scheda mg-tutte"><div class="riga" style="flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;flex:1">Tutte le sessioni</h3>
+    <div class="filtri" style="margin:0;padding:0">${[["aperte", "Da chiudere"], ["corso", "In corso"], ["dafare", "Da fare"], ["fatta", "Fatte"], ["tutte", "Tutte"]].map(([k, l]) => `<button class="${k === f ? "att" : ""}" onclick="st.filtroMg='${k}';disegna()">${l}</button>`).join("")}</div>
+    <input type="text" id="mg-cerca" class="mg-cerca" placeholder="Cerca sessione, vertice, squadra" value="${esc(st.cercaMg || "")}"></div>
+    <table><tr><th>N.</th><th>Sessione</th><th>Previsto</th><th>Vertici</th>${modoSquadre() ? "<th>Squadra</th>" : ""}<th>Avanzamento</th><th>Stato</th><th>Fatta il</th><th></th></tr>
+    ${lista.map((s) => { const stt = statoSess(s), sq = caricoDi(s);
+      return `<tr class="cl" onclick="if(!event.target.closest('select,button'))apriSess(${s.n})"><td><span class="num" style="display:inline-flex;min-width:30px;height:28px;font-size:13px;background:${esc(s.colore || "#2F6B4F")}">${s.n}</span></td>
+      <td><b>${esc(nomeExtra(s) || "Sessione " + s.n)}</b></td><td style="white-space:nowrap">${esc(s.data || "")}<div class="tenue" style="font-size:12.5px">${esc(s.inizio)} - ${esc(s.fine)}</div></td>
+      <td class="tenue" style="font-size:13px">${esc(s.vertici.map((v) => v.punto).join(", "))}</td>
+      ${modoSquadre() ? `<td>${stt === "fatta" ? esc(sq != null ? nomeSq(sq) : "") : `<select onchange="assegnaMg(${s.n}, this.value)"><option value="">${sq == null ? "libera" : "lascia libera"}</option>${squadre().map((qq, i) => `<option value="${i}" ${sq === i ? "selected" : ""}>${esc(qq.nome)}</option>`).join("")}</select>`}</td>` : ""}
+      <td>${barra(s)}<span class="tenue" style="font-size:12px">${finiti(s)} / ${s.vertici.length} chiusi</span></td>
+      <td><span class="stato st-${stt}">${NOMI_STATO[stt]}</span></td><td class="tenue" style="font-size:13px">${esc(rigaFattaIl(s, stt, true))}</td>
+      <td>${stt !== "fatta" && (partiti(s) || pronti(s)) ? `<button class="b2" style="padding:5px 9px;font-size:13px" onclick="segnaFatta(${s.n})">Segna fatta</button>` : ""}</td></tr>`; }).join("")}
+    </table>${lista.length ? "" : '<div class="vuoto">Nessuna sessione</div>'}</div>`;
+  m.innerHTML = h;
+  const c = $("#mg-cerca");
+  c.addEventListener("input", () => { st.cercaMg = c.value; clearTimeout(c._t); c._t = setTimeout(() => { disegna(); const d = $("#mg-cerca"); if (d) { d.focus(); d.setSelectionRange(d.value.length, d.value.length); } }, 350); });
+}
+window.assegnaMg = (sn, v) => {
+  const s = sessione(sn); if (!s) return;
+  if (v === "") { if (caricoDi(s) != null) lasciaSess(sn); else disegna(); return; }
+  if (caricoDi(s) === Number(v)) return;
+  prendiSess(sn, Number(v));
+};
 function vSessioni(m) {
   const filtro = st.filtro || "tutte";
   const lista = P.sessioni.filter((s) => (vedoTutto() || modoSquadre() ? true : miei(s).length) && (filtro === "tutte" || statoSess(s) === filtro));
@@ -748,7 +875,7 @@ function vDettaglio(m) {
   if (!tutto && !mieiP.length && !libera) { toast("Questa sessione non ha vertici tuoi"); vai("sessioni", { sess: null }); return; }
   if (!st.punto || !vv.some((v) => v.punto === st.punto) || (!tutto && !mieiP.includes(st.punto))) st.punto = (mieiP[0] || vv[0].punto);
   const v = vv.find((x) => x.punto === st.punto), p = punto(v.punto), r = reg(s.n, v.punto);
-  let h = `<button class="b2" onclick="vai('sessioni',{sess:null})" style="margin-bottom:10px">&larr; Sessioni</button>
+  let h = `<button class="b2" onclick="vai(manager() ? 'manager' : 'sessioni',{sess:null})" style="margin-bottom:10px">&larr; ${manager() ? "Manager" : "Sessioni"}</button>
     <div class="scheda"><div class="riga"><div class="num" style="background:${esc(s.colore)}">${s.n}</div>
     <div style="flex:1"><div class="grande">${esc(nomeSess(s))}</div><div class="tenue">${esc(s.data)} · previsto ${esc(s.inizio)} - ${esc(s.fine)} · durata ${durata()} min</div>${rigaFattaIl(s, statoSess(s)) ? `<div class="tenue"><b>${esc(rigaFattaIl(s, statoSess(s)))}</b></div>` : ""}</div></div>
     <table style="margin-top:8px"><tr><th>Ric.</th><th>Vertice</th><th>Operatore</th><th>Stato</th></tr>
@@ -1480,7 +1607,7 @@ function aggiornaVista() {
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || document.querySelector(".dialogo")) { aggiornaVista.dopo = true; return; }
   aggiornaVista.dopo = false;
-  if (["sessioni", "dettaglio", "registro", "operatore"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
+  if (["sessioni", "dettaglio", "registro", "operatore", "manager"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
 setInterval(() => {
   diretta(); svuota(); if (aggiornaVista.dopo) aggiornaVista();   // 2.6.6: riapre il collegamento solo se e' caduto
@@ -1974,6 +2101,8 @@ disegna();
 prendiCondiviso();
 setTimeout(() => { riceviCampagne(); pubblicaCampagna(); }, 1500);   // 2.6.5
 window.addEventListener("resize", () => { if (st.vista === "schema") { vb = null; schemaDisegna(); } });
+/* 2.6.9: finestra allargata o ristretta sul PC: si passa da telefono a Manager e ritorno */
+window.addEventListener("resize", () => { clearTimeout(disegna._r); disegna._r = setTimeout(() => { if (document.body.classList.contains("pc") !== suPc()) disegna(); }, 250); });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
 /* 2.6.4: dati protetti. Si chiede al browser di non cancellare da solo i dati della campagna (memoria piena,
    iPhone che non apre il sito da giorni). PROTETTI: true / false / null se il telefono non lo dice */
