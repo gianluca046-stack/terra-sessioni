@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.4";
+const VERSIONE = "2.6.5";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -249,7 +249,10 @@ const EN_RX = [
 ];
 const EN_FRASI = [
   ["solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo", "team leader only · shown in the sessions and in the log on every phone; if the operator writes their own name on their phone, theirs is used"],
-  ["Nomi dei ricevitori", "Receiver names"], ["Dati sul telefono", "Data on the phone"], ["protetti: il telefono non li cancella da solo", "protected: the phone will not delete them by itself"],
+  ["Nomi dei ricevitori", "Receiver names"], ["Apri file delle sessioni (solo capo squadra)", "Open sessions file (team leader only)"],
+  ["La campagna la carica il capo squadra: arriva da sola su questo telefono, anche le revisioni nuove.", "The team leader loads the campaign: it arrives on this phone by itself, new revisions too."],
+  ["Questa campagna la carica il capo squadra", "The team leader loads this campaign"], ["Sono il capo squadra", "I am the team leader"], ["aperta da file", "opened from file"], ["codice", "code"],
+  ["va alla squadra quando scegli Capo squadra", "goes to the team when you choose Team leader"], ["Dati sul telefono", "Data on the phone"], ["protetti: il telefono non li cancella da solo", "protected: the phone will not delete them by itself"],
   ["non protetti: il telefono li puo' cancellare se manca spazio. Installa l'app sulla schermata Home ed esporta il registro ogni sera", "not protected: the phone may delete them when space runs out. Install the app on the Home screen and export the log every evening"],
   ["E' pronta la versione ", "Version ready: "], ["meglio aggiornare a sessione ferma", "better to update when no session is running"], ["Aggiorna", "Update"],
   ["questo telefono", "this phone"], ["nessun telefono", "no phone"], ["⚠ versione vecchia, da aggiornare", "⚠ old version, update it"], ["mai sentito", "never heard"], ["ultimo messaggio alle ", "last message at "], ["ultimo messaggio il ", "last message on "], ["fatta il ", "done on "], ["iniziata il ", "started on "], ["Nome del ric. ", "Name removed from rec. "], [" tolto", ""],
@@ -437,7 +440,7 @@ function leggiJson(testo) {
   if (a >= 0 && b > a) try { return JSON.parse(testo.slice(a, b + 1)); } catch (e) {}
   return undefined;
 }
-function importaTesto(testo, nomeFile, diag) {
+function importaTesto(testo, nomeFile, diag, forzaCapo) {
   const d = leggiJson(testo);
   if (d === undefined) {
     const t = String(testo || "");
@@ -446,12 +449,25 @@ function importaTesto(testo, nomeFile, diag) {
     return;
   }
   if (!d || d.terra !== "sessioni-campagna" || !Array.isArray(d.sessioni)) { toast("Non e' un file di sessioni di TERRA (Progetto reti > Per l'app di campagna)"); return; }
-  const id = (d.progetto || "Rete") + " | " + (d.creato || "");
+  // 2.6.5: la campagna che arriva dal capo squadra non si sostituisce con un file su un telefono da operatore
+  const dalCapo = progetti.find((p) => p.daCapo && !p.capo && (p.dati.progetto || "") === (d.progetto || ""));
+  if (dalCapo && !forzaCapo) {
+    chiedi(`<b>Questa campagna la carica il capo squadra</b>${dalCapo.capoNome ? " (" + esc(dalCapo.capoNome) + ")" : ""}.<div class="tenue" style="margin-top:6px">Arriva da sola su questo telefono, anche le revisioni nuove. Apri il file solo se il capo squadra sei tu: da questo telefono la campagna andra' a tutta la squadra.</div>`,
+      "Sono il capo squadra", () => importaTesto(testo, nomeFile, diag, true));
+    return;
+  }
+  // 2.6.5: una revisione nuova della stessa campagna aperta dal capo sostituisce il file e tiene registro e canale dei dati
+  const stessa = progetti.find((p) => p.id === st.prog && (p.dati.progetto || "") === (d.progetto || ""));
+  const id = stessa ? stessa.id : dalCapo ? dalCapo.id : (d.progetto || "Rete") + " | " + (d.creato || "");
   const vecchio = progetti.find((p) => p.id === id);
-  if (vecchio) vecchio.dati = d; else progetti.unshift({ id, nome: d.progetto || nomeFile || "Rete", creato: d.creato || "", caricato: oggi() + " " + ora(), dati: d });
+  if (vecchio && JSON.stringify(vecchio.dati) !== JSON.stringify(d)) spostaCanale(id, impronta(JSON.stringify(d)));
+  if (vecchio) Object.assign(vecchio, { dati: d, creato: d.creato || "", caricato: oggi() + " " + ora() });
+  else progetti.unshift({ id, nome: d.progetto || nomeFile || "Rete", creato: d.creato || "", caricato: oggi() + " " + ora(), dati: d });
+  const ent = progetti.find((p) => p.id === id);
+  Object.assign(ent, { capo: true, pub: 0, daCapo: null, capoNome: "", ricevuta: 0 });   // da qui il file va alla squadra (quando si e' capo squadra)
   if (!scrivi(K_PROG, progetti)) return;
   apriProgetto(id); st.sess = null; st.vista = chiediChi() && !st.oper ? "operatore" : "sessioni";
-  salvaStato(); disegna();
+  salvaStato(); disegna(); pubblicaCampagna();
   toast((vecchio ? "Aggiornato: " : "Caricato: ") + d.sessioni.length + " sessioni");
 }
 $("#file").addEventListener("change", (e) => {
@@ -497,20 +513,27 @@ function disegna() {
 
 function vProgetti(m) {
   let h = "";
+  // 2.6.5: la campagna la apre solo il capo squadra; agli operatori arriva da sola
+  const operatore = progetti.some((p) => p.daCapo && !p.capo);
   if (!progetti.length) {
     h += `<div class="vuoto"><img src="icona-192.png" alt=""><div class="grande" style="color:var(--testo)">TERRA Sessioni</div>
-      <p>Apri il file delle sessioni preparato in TERRA:<br><b>Progetto reti GPS &gt; Esporta &gt; Per l'app di campagna...</b><br>
-      Mandalo sul telefono (WhatsApp, email, cloud) e aprilo qui. Poi l'app funziona anche senza internet.</p></div>`;
+      <p><b>Operatori:</b> non dovete aprire niente. Tenete l'app aperta con internet: la campagna del capo squadra arriva da sola.${navigator.onLine ? "" : "<br><b>Ora il telefono non e' in linea.</b>"}</p>
+      <p><b>Capo squadra:</b> apri il file delle sessioni preparato in TERRA (<b>Progetto reti GPS &gt; Esporta &gt; Per l'app di campagna...</b>). Quando scegli "Capo squadra" il file va da solo a tutti i telefoni.</p></div>`;
   }
-  h += `<button class="b" style="width:100%" onclick="document.getElementById('file').click()">Apri file delle sessioni</button>`;
+  if (operatore) h += `<p class="tenue" style="margin:0 4px 6px">La campagna la carica il capo squadra: arriva da sola su questo telefono, anche le revisioni nuove.</p>`;
+  h += `<button class="${operatore ? "b2" : "b"}" style="width:100%" onclick="document.getElementById('file').click()">${operatore ? "Apri file delle sessioni (solo capo squadra)" : "Apri file delle sessioni"}</button>`;
   if (progetti.length) h += `<p class="tenue" style="margin:16px 4px 6px">Campagne sul telefono</p>`;
   progetti.forEach((p, i) => {
     const d = p.dati, r = leggi(K_REG + p.id, {});
     const fatte = Object.values(r).filter((x) => x && x.fine).length;
+    const can = impronta(JSON.stringify(d)).slice(0, 4).toUpperCase();
+    const prov = p.capo ? (p.pub ? "mandata alla squadra alle " + hhmm(p.pub) : "va alla squadra quando scegli Capo squadra")
+      : p.daCapo ? "dal capo squadra" + (p.capoNome ? " " + p.capoNome : "") + (p.ricevuta ? " · arrivata alle " + hhmm(p.ricevuta) : "") : "aperta da file";
     h += `<div class="scheda ${p.id === st.prog ? "mio" : ""}"><div class="riga"><div style="flex:1;min-width:0">
       <div style="font-weight:700">${esc(p.nome)}</div>
       <div class="tenue">${d.sessioni.length} sessioni · ${(d.punti || []).length} punti · esportato da TERRA ${esc(p.creato)}</div>
-      <div class="tenue">${fatte} vertici registrati</div></div></div>
+      <div class="tenue">${fatte} vertici registrati</div>
+      <div class="tenue">codice <b>${can}</b> · ${esc(prov)}</div></div></div>
       <div class="bottoni"><button class="b" onclick="usaProg(${i})">${p.id === st.prog ? "Aperta" : "Apri"}</button>
       <button class="b2" onclick="togliProg(${i})">Elimina</button></div></div>`;
   });
@@ -569,7 +592,7 @@ function vOperatore(m) {
     <input type="checkbox" id="o-capo" ${st.capo ? "checked" : ""}></div></div>
     <p class="tenue" style="margin:10px 4px">Gli operatori vedono lo stato di tutta la sessione, ma aprono e compilano solo i propri vertici.</p>`;
   m.innerHTML = h;
-  $("#o-capo").addEventListener("change", (e) => { st.capo = e.target.checked; salvaStato(); testata(); });
+  $("#o-capo").addEventListener("change", (e) => { st.capo = e.target.checked; salvaStato(); testata(); pubblicaCampagna(); });
   const en = $("#o-nome");
   if (en) en.addEventListener("change", () => { NOME = en.value.trim(); scrivi(K_NOME, NOME); presenza(); testata(); });
   document.querySelectorAll(".nomeric").forEach((e) => e.addEventListener("change", () => nomeRic(Number(e.dataset.sq), Number(e.dataset.ric), e.value)));
@@ -583,13 +606,18 @@ function nomeRic(sq, ric, nome) {
   OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
   toast(nome ? "Ric. " + ric + " di " + nomeSq(sq) + ": " + nome : "Nome del ric. " + ric + " tolto");
 }
-window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); };
+window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); pubblicaCampagna(); };
 /* squadra e ricevitore: avvisa se lo stesso posto lo usa un altro telefono */
 window.scegliPosto = (sq, ric) => {
   const en = $("#o-nome"); if (en) { NOME = en.value.trim(); scrivi(K_NOME, NOME); }
   if (!NOME) { toast("Scrivi il tuo nome"); if (en) en.focus(); return; }
-  const fai = () => { const pr = mioPosto(); if (pr && (pr.sq !== sq || pr.ric !== ric)) lasciaPosto(); st.oper = "#" + sq + "." + ric; presenza(); vai("sessioni", { sess: null }); };
   const o = OPER[sq + "." + ric];
+  const fai = () => {
+    const pr = mioPosto(); if (pr && (pr.sq !== sq || pr.ric !== ric)) lasciaPosto();
+    // 2.6.5: chi c'era prima su questo posto: se lo lascio entro 30 minuti (tocco per sbaglio) il posto torna a lui
+    PRIMA = o && o.nome && o.dev && o.dev !== DEV ? { key: sq + "." + ric, nome: o.nome, dev: o.dev, ver: o.ver, t: Date.now() } : null;
+    st.oper = "#" + sq + "." + ric; presenza(); vai("sessioni", { sess: null });
+  };
   if (o && o.nome && o.dev !== DEV) { chiedi(`<div>Il ricevitore ${ric} di <b>${esc(nomeSq(sq))}</b> lo sta usando <b>${esc(o.nome)}</b> su un altro telefono.</div><div>Lo prendi tu?</div>`, "Lo prendo io", fai); return; }
   fai();
 };
@@ -627,8 +655,14 @@ function statoTel(sq, ric) {
 function lasciaPosto() {
   const p = mioPosto(); if (!p) return;
   const key = p.sq + "." + p.ric, o = OPER[key];
-  if (o && o.dev === DEV) { const x = { key, nome: "", dev: DEV, ts: Date.now() }; OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x }); }
+  if (o && o.dev === DEV) {
+    // 2.6.5: preso per sbaglio il posto di un collega e lasciato subito: torna a lui invece di restare vuoto
+    const pr = PRIMA && PRIMA.key === key && Date.now() - PRIMA.t < 30 * 60000 ? PRIMA : null; PRIMA = null;
+    const x = pr ? { key, nome: pr.nome, dev: pr.dev, ts: Date.now() } : { key, nome: "", dev: DEV, ts: Date.now() };
+    OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
+  }
 }
+let PRIMA = null;   // 2.6.5: chi aveva il posto che ho appena preso
 
 /* ---------------------------------------------------------------- presa in carico delle sessioni (squadre) */
 function sessAttiva(s) { return caricoDi(s) != null && !s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine); }
@@ -1269,14 +1303,109 @@ function avviaCondivisione() {
   if (!SYNC.v262) { SYNC.v262 = 1; SYNC.ultimo = ""; scrivi(K_SYNC + st.prog, SYNC); }
   riordinaCoda(); rimandaPropri(); annunciaVersione(); svuota(); ricevi();
 }
+/* ---------------------------------------------------------------- campagna dal capo squadra (2.6.5)
+   Il file delle sessioni lo apre solo il capo squadra. Il suo telefono lo manda compresso (3 messaggi per RETE
+   APICE-BOVINO, rimandati al massimo ogni 10 ore: ntfy.sh li tiene 12) su un canale fisso di TERRA; gli altri telefoni
+   lo trovano da soli aprendo l'app con internet, e cosi' tutti hanno lo stesso file e lo stesso canale della campagna
+   (il canale nasce dal file: un file anche solo un po' diverso portava un telefono su un canale dove non c'era nessuno).
+   Una revisione nuova caricata dal capo arriva a tutti; registro, controlli e coda restano. */
+const CAMPAGNE = "terra-campagne-7f3c9a2e5b1d4086";
+function soloCapo() { return st.oper === "*" || !!st.capo; }
+function progAperto() { return progetti.find((p) => p.id === st.prog) || null; }
+/* il capo squadra (file aperto da lui su questo telefono, ruolo di capo) manda la campagna aperta */
+async function pubblicaCampagna() {
+  const p = progAperto();
+  if (!p || !p.capo || !soloCapo() || !navigator.onLine || pubblicaCampagna.in || Date.now() - (p.pub || 0) < 10 * 3600000) return;
+  pubblicaCampagna.in = true;
+  try {
+    const testo = JSON.stringify(p.dati), id = impronta(testo);
+    let corpo = testo, tipo = "t", passo = 2400;                  // in chiaro (telefoni che non comprimono): pezzi piu' piccoli
+    if (ZIP) try { corpo = await comprimi(testo); tipo = "z"; passo = 3500; } catch (e) {}
+    if (st.prog !== p.id) return;
+    const n = Math.ceil(corpo.length / passo), ts = Date.now();
+    for (let i = 0; i < n; i++) {
+      const m = { v: 1, k: "f", d: DEV, id, pr: p.dati.progetto || "", nome: NOME, ts, n, i };
+      m[tipo] = corpo.slice(i * passo, (i + 1) * passo);
+      metti(CAMPAGNE, JSON.stringify(m), null, false, "f|" + i);
+    }
+    p.pub = ts; p.fid = id; scrivi(K_PROG, progetti);
+    if (st.vista === "progetti") disegna();
+  } catch (e) {} finally { pubblicaCampagna.in = false; }
+}
+/* tutti: si legge il canale delle campagne e si prende l'ultima mandata dal capo squadra per ogni campagna */
+async function riceviCampagne() {
+  if (!navigator.onLine || riceviCampagne.in || Date.now() < pausaRicevi) return;
+  riceviCampagne.in = true; riceviCampagne.t = Date.now();
+  try {
+    const r = await chiama(NTFY + CAMPAGNE + "/json?poll=1&since=all", {}, 20000);
+    if (r.status === 429) { troppe(r, false); return; }
+    if (!r.ok) return;
+    const gruppi = new Map(), ultime = new Map();
+    for (const l of r.testo.split("\n")) {
+      if (!l.trim()) continue;
+      let e, m; try { e = JSON.parse(l); m = JSON.parse(e.message); } catch (x) { continue; }
+      if (!m || m.v !== 1 || m.k !== "f" || typeof m.id !== "string" || !(m.n > 0) || !(m.i >= 0 && m.i < m.n)) continue;
+      const pezzo = typeof m.z === "string" ? m.z : typeof m.t === "string" ? m.t : null; if (pezzo == null) continue;
+      const k = m.d + "|" + m.id + "|" + m.ts, g = gruppi.get(k) || { m, tipo: typeof m.z === "string" ? "z" : "t", pezzi: [] };
+      g.pezzi[m.i] = pezzo; gruppi.set(k, g);
+    }
+    for (const g of gruppi.values()) {
+      let ok = true; for (let i = 0; i < g.m.n; i++) if (typeof g.pezzi[i] !== "string") ok = false;
+      const u = ultime.get(g.m.pr); if (ok && (!u || g.m.ts > u.m.ts)) ultime.set(g.m.pr, g);
+    }
+    for (const g of ultime.values()) await prendiCampagna(g);
+  } catch (e) {} finally { riceviCampagne.in = false; }
+}
+/* file della campagna cambiato: i messaggi ancora in coda vanno al canale nuovo, il canale nuovo si legge tutto
+   e i propri dati si rimandano (chi e' ancora sul file vecchio li riceve quando gli arriva il file nuovo) */
+function spostaCanale(pid, fid) {
+  const nuovoC = "terra-" + fid, out = leggi(K_OUT + pid, []);
+  out.forEach((x) => { if (x.t && x.t.indexOf("terra-") === 0 && x.t !== CAMPAGNE) x.t = nuovoC; }); scrivi(K_OUT + pid, out);
+  const sy = Object.assign({ ultimo: "", inviato: 0 }, leggi(K_SYNC + pid, {})); sy.ultimo = ""; sy.inviato = 0; scrivi(K_SYNC + pid, sy);
+}
+async function prendiCampagna(g) {
+  const m = g.m; if (m.d === DEV) return;
+  const stesso = (p) => (p.dati.progetto || "") === m.pr;
+  const loc = progetti.find((p) => p.id === st.prog && stesso(p)) || progetti.find(stesso);
+  // vale l'ultima campagna mandata da un capo squadra: anche un telefono che aveva aperto un file suo (o un capo con
+  // un file mandato prima) passa a quella; resta la sua solo se l'ha mandata lui dopo
+  if (loc && Math.max(loc.pub || 0, loc.ricevuta || 0) >= m.ts) return;
+  if (loc && impronta(JSON.stringify(loc.dati)) === m.id) {      // stesso file gia' sul telefono: si segna soltanto
+    Object.assign(loc, { fid: m.id, daCapo: m.d, capoNome: m.nome || "", ricevuta: m.ts, capo: false, pub: 0 }); scrivi(K_PROG, progetti);
+    if (st.vista === "progetti") disegna(); return;
+  }
+  let testo = g.pezzi.join("");
+  if (g.tipo === "z") {
+    if (!ZIP) { if (!prendiCampagna.detto) { prendiCampagna.detto = 1; toast("Questo telefono non riesce a leggere la campagna del capo squadra: aggiorna il sistema del telefono"); } return; }
+    try { testo = await decomprimi(testo); } catch (e) { return; }
+  }
+  const d = leggiJson(testo);
+  if (!d || d.terra !== "sessioni-campagna" || !Array.isArray(d.sessioni) || impronta(JSON.stringify(d)) !== m.id) return;
+  const nuovo = !loc, ent = loc || { id: (d.progetto || "Rete") + " | " + (d.creato || ""), nome: d.progetto || "Rete" };
+  Object.assign(ent, { dati: d, creato: d.creato || "", caricato: oggi() + " " + ora(), fid: m.id, daCapo: m.d, capoNome: m.nome || "", ricevuta: m.ts, capo: false, pub: 0 });
+  if (nuovo) { if (progetti.some((p) => p.id === ent.id)) ent.id += " | " + m.id.slice(0, 6); progetti.unshift(ent); }
+  if (!scrivi(K_PROG, progetti)) return;
+  if (!nuovo) spostaCanale(ent.id, m.id);
+  if (st.prog === ent.id || !st.prog) {
+    const prima = !st.prog;
+    apriProgetto(ent.id);
+    if (prima) { st.sess = null; st.vista = chiediChi() && !st.oper ? "operatore" : "sessioni"; salvaStato(); }
+    disegna();
+    toast((nuovo ? "Campagna dal capo squadra: " : "Campagna aggiornata dal capo squadra: ") + ent.nome);
+  } else { if (st.vista === "progetti") disegna(); toast("Nuova campagna dal capo squadra: " + ent.nome); }
+}
 function aggiornaVista() {
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || document.querySelector(".dialogo")) { aggiornaVista.dopo = true; return; }
   aggiornaVista.dopo = false;
   if (["sessioni", "dettaglio", "registro", "operatore"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
-setInterval(() => { ricevi(); svuota(); if (aggiornaVista.dopo) aggiornaVista(); }, 15000);
-window.addEventListener("online", () => { if (LIMITE) pausaInvio = 0; svuota(); ricevi(); });   // connessione nuova: il limite puo' essere un altro
+setInterval(() => {
+  ricevi(); svuota(); if (aggiornaVista.dopo) aggiornaVista();
+  pubblicaCampagna();                                                                       // 2.6.5: solo il capo squadra, al massimo ogni 10 ore
+  if (!P || Date.now() - (riceviCampagne.t || 0) > 5 * 60000) riceviCampagne();             // 2.6.5: senza campagna ogni 15 s, poi ogni 5 minuti
+}, 15000);
+window.addEventListener("online", () => { if (LIMITE) pausaInvio = 0; svuota(); ricevi(); riceviCampagne(); });   // connessione nuova: il limite puo' essere un altro
 window.addEventListener("offline", () => segnaLinea(false));
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { ricevi(); svuota(); schermoAcceso(true); } });
 
@@ -1732,6 +1861,7 @@ function chiedi(html, si, fai, pericolo) {
 if (st.prog) apriProgetto(st.prog);
 disegna();
 prendiCondiviso();
+setTimeout(() => { riceviCampagne(); pubblicaCampagna(); }, 1500);   // 2.6.5
 window.addEventListener("resize", () => { if (st.vista === "schema") { vb = null; schemaDisegna(); } });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
 /* 2.6.4: dati protetti. Si chiede al browser di non cancellare da solo i dati della campagna (memoria piena,
