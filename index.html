@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.5";
+const VERSIONE = "2.6.6";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -249,7 +249,9 @@ const EN_RX = [
 ];
 const EN_FRASI = [
   ["solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo", "team leader only · shown in the sessions and in the log on every phone; if the operator writes their own name on their phone, theirs is used"],
-  ["Nomi dei ricevitori", "Receiver names"], ["Apri file delle sessioni (solo capo squadra)", "Open sessions file (team leader only)"],
+  ["Nomi dei ricevitori", "Receiver names"], ["rete occupata, riprovo", "network busy, retrying"], ["Rete occupata: riprovo tra poco", "Network busy: retrying shortly"],
+  ["Aggiornato (condivisione spenta)", "Updated (sharing off)"], ["Il telefono non e' in linea: i dati partono appena torna la rete", "The phone is offline: data is sent as soon as the network is back"],
+  ["Aggiornamento appena fatto", "Just updated"], ["Aggiorno...", "Updating..."], ["ancora da inviare", "still to send"], ["Aggiornato", "Updated"], ["scegli il tuo ricevitore", "choose your receiver"], ["ora lo usa", "is now used by"], ["e' di nuovo tuo", "is yours again"], ["Apri file delle sessioni (solo capo squadra)", "Open sessions file (team leader only)"],
   ["La campagna la carica il capo squadra: arriva da sola su questo telefono, anche le revisioni nuove.", "The team leader loads the campaign: it arrives on this phone by itself, new revisions too."],
   ["Questa campagna la carica il capo squadra", "The team leader loads this campaign"], ["Sono il capo squadra", "I am the team leader"], ["aperta da file", "opened from file"], ["codice", "code"],
   ["va alla squadra quando scegli Capo squadra", "goes to the team when you choose Team leader"], ["Dati sul telefono", "Data on the phone"], ["protetti: il telefono non li cancella da solo", "protected: the phone will not delete them by itself"],
@@ -663,6 +665,7 @@ function lasciaPosto() {
   }
 }
 let PRIMA = null;   // 2.6.5: chi aveva il posto che ho appena preso
+let PERSO = "";     // 2.6.6: il ricevitore che mi ha preso un altro telefono
 
 /* ---------------------------------------------------------------- presa in carico delle sessioni (squadre) */
 function sessAttiva(s) { return caricoDi(s) != null && !s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine); }
@@ -763,7 +766,8 @@ function vDettaglio(m) {
   if (p && p.lat != null) {
     h += `<div class="bussola" style="margin-top:10px"><svg viewBox="-55 -55 110 110" id="bus"></svg><div id="bus-t" class="tenue">Attendo il GPS del telefono...</div></div>
       <div class="bottoni"><a class="b2" style="text-align:center;text-decoration:none;color:var(--testo)" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}" target="_blank" rel="noopener">Naviga con Google Maps</a>
-      <a class="b2" style="text-align:center;text-decoration:none;color:var(--testo)" href="https://maps.apple.com/?daddr=${p.lat},${p.lon}" target="_blank" rel="noopener">Mappe Apple</a></div>
+      <a class="b2" style="text-align:center;text-decoration:none;color:var(--testo)" href="https://maps.apple.com/?daddr=${p.lat},${p.lon}" target="_blank" rel="noopener">Mappe Apple</a>
+      <button class="b2" onclick="aggiornaOra()">&#8635; Aggiorna</button></div>
       <div class="tenue" style="margin-top:4px">Lat ${p.lat.toFixed(7)} · Lon ${p.lon.toFixed(7)}</div>`;
   } else {
     h += `<div class="avviso" style="margin-top:10px">Senza latitudine e longitudine (in TERRA manca il sistema di coordinate): niente navigazione fino al vertice.</div>`;
@@ -1030,7 +1034,7 @@ function testata() {
   // 2.6.3: lo stato della condivisione prima del sistema di coordinate, cosi' sui telefoni stretti non viene tagliato
   let t = P.sessioni.length + " sessioni";
   const coda = OUT.length ? " · " + OUT.length + " da inviare" : "";
-  if (IMP.condividi) t += LIMITE && navigator.onLine ? " · limite messaggi finito" + coda : inLinea === false || !navigator.onLine ? " · non in linea" + (OUT.length ? " (" + OUT.length + " da inviare)" : "") : (inLinea ? " · in linea" : " · collegamento...") + coda;
+  if (IMP.condividi) t += LIMITE && navigator.onLine ? " · limite messaggi finito" + coda : OCCUPATA && navigator.onLine ? " · rete occupata, riprovo" + coda : inLinea === false || !navigator.onLine ? " · non in linea" + (OUT.length ? " (" + OUT.length + " da inviare)" : "") : (inLinea ? " · in linea" : " · collegamento...") + coda;
   el.textContent = t + (P.sistema ? " · " + P.sistema : "");
 }
 function segnaLinea(v) { if (inLinea !== v) { inLinea = v; testata(); } }
@@ -1105,7 +1109,7 @@ function riordinaCoda() {
 }
 /* richieste con un tempo massimo di silenzio: con poco segnale un collegamento appeso non ferma piu' la condivisione;
    finche' i dati arrivano, anche piano, si aspetta */
-let pausaInvio = 0, pausaRicevi = 0, LIMITE = null;   // LIMITE: limite giornaliero di ntfy.sh finito, { fino: quando si azzera, se si sa }
+let pausaInvio = 0, pausaRicevi = 0, LIMITE = null, OCCUPATA = 0;   // OCCUPATA (2.6.6): ntfy.sh ha risposto "troppe richieste" e non e' ancora passato niente   // LIMITE: limite giornaliero di ntfy.sh finito, { fino: quando si azzera, se si sa }
 async function chiama(url, opz, ms) {
   const c = typeof AbortController === "function" ? new AbortController() : null;
   let t = 0; const arma = () => { if (c) { clearTimeout(t); t = setTimeout(() => c.abort(), ms); } };
@@ -1130,8 +1134,9 @@ function troppe(r, invio) {
     if (!LIMITE) { LIMITE = { fino: r.ra > 120 ? now + r.ra * 1000 : 0 }; testata(); aggiornaVista(); quandoRiparte(); }
     pausaInvio = now + 5 * 60000; return;
   }
-  const p = now + Math.min(Math.max(r.ra || 10, 2), 120) * 1000;
+  const p = now + Math.min(Math.max(r.ra || 10, 2), 120) * 1000 + Math.floor(Math.random() * 8000);   // 2.6.6: sfalsati, non tutti insieme
   pausaInvio = Math.max(pausaInvio, p); pausaRicevi = Math.max(pausaRicevi, p);
+  if (!OCCUPATA) { OCCUPATA = now; testata(); }
 }
 /* l'ora in cui il limite si azzera la dice ntfy.sh */
 async function quandoRiparte() {
@@ -1153,12 +1158,39 @@ async function svuota() {
       if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) {
         const i = OUT.indexOf(m); if (i >= 0) OUT.splice(i, 1); scrivi(K_OUT + prog, OUT);
         if (LIMITE && r.ok) { LIMITE = null; aggiornaVista(); }
+        if (r.ok) OCCUPATA = 0;
         segnaLinea(true); testata();
       } else { if (r.status === 429) troppe(r, true); segnaLinea(r.status !== 429 ? false : inLinea); break; }
       if (OUT.length > 5) await dormi(400);
     }
   } finally { svuota.in = false; testata(); }
 }
+/* righe JSON di ntfy (una per messaggio) applicate ai dati; false se intanto si e' cambiata campagna */
+async function elabora(righe, prog) {
+  let cambia = false, visti = false;
+  for (const l of righe) {
+    if (!l.trim()) continue;
+    let e, m = null; try { e = JSON.parse(l); } catch (x) { continue; }
+    if (e.event !== "message") continue;
+    try { m = JSON.parse(e.message); } catch (x) {}
+    if (m && m.v === 1 && m.d !== DEV) {
+      if (typeof m.d === "string" && e.time && visto(m.d, e.time * 1000)) visti = true;   // 2.6.4: ultimo contatto del telefono
+      if (m.k === "b" && typeof m.z === "string") {     // pacco compresso del rinvio
+        let x = null; if (ZIP) try { x = JSON.parse(await decomprimi(m.z)); } catch (er) {}
+        if (st.prog !== prog) return false;
+        m.x = Array.isArray(x) ? x : null;
+      }
+      if (applica(m)) cambia = true;
+    }
+    SYNC.ultimo = e.id;
+  }
+  if (st.prog !== prog) return false;
+  scrivi(K_SYNC + prog, SYNC);
+  if (visti) scrivi(K_VISTI + prog, VISTI);
+  if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
+  return true;
+}
+/* lettura singola del canale: telefoni che non reggono il collegamento in diretta, e il tasto Aggiorna */
 async function ricevi() {
   if (!P || !IMP.condividi || !CANALE || !navigator.onLine || ricevi.in || Date.now() < pausaRicevi) return;
   ricevi.in = true;
@@ -1168,28 +1200,65 @@ async function ricevi() {
     if (r.status === 429) { troppe(r, false); return; }
     if (!r.ok) { segnaLinea(false); return; }
     if (st.prog !== prog) return;
-    let cambia = false, visti = false;
-    for (const l of r.testo.split("\n")) {
-      if (!l.trim()) continue;
-      let e, m = null; try { e = JSON.parse(l); } catch (x) { continue; }
-      if (e.event !== "message") continue;
-      try { m = JSON.parse(e.message); } catch (x) {}
-      if (m && m.v === 1 && m.d !== DEV) {
-        if (typeof m.d === "string" && e.time && visto(m.d, e.time * 1000)) visti = true;   // 2.6.4: ultimo contatto del telefono
-        if (m.k === "b" && typeof m.z === "string") {     // pacco compresso del rinvio
-          let x = null; if (ZIP) try { x = JSON.parse(await decomprimi(m.z)); } catch (er) {}
-          if (st.prog !== prog) return;
-          m.x = Array.isArray(x) ? x : null;
-        }
-        if (applica(m)) cambia = true;
-      }
-      SYNC.ultimo = e.id;
-    }
-    scrivi(K_SYNC + prog, SYNC); segnaLinea(true);
-    if (visti) scrivi(K_VISTI + prog, VISTI);
-    if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
+    OCCUPATA = 0;
+    if (await elabora(r.testo.split("\n"), prog)) segnaLinea(true);
   } catch (e) { segnaLinea(false); } finally { ricevi.in = false; }
 }
+/* 2.6.6: RICEZIONE IN DIRETTA. Fino alla 2.6.5 ogni telefono chiedeva i messaggi ogni 15 secondi. ntfy.sh concede a
+   ogni rete (indirizzo IP) 60 richieste e poi una ogni 5 secondi: con 3-4 telefoni sulla stessa wifi o sullo stesso
+   hotspot le richieste finivano, ntfy.sh rispondeva "troppe richieste" (429), i messaggi restavano in coda ("da
+   inviare") e ogni telefono vedeva ricevitori e prese in carico diversi, mentre in alto restava scritto "in linea".
+   Ora ogni telefono tiene aperto un solo collegamento con il canale: i messaggi arrivano subito e non si consumano
+   richieste. Se il collegamento cade si riapre da dove era rimasto (since). */
+const DIRETTA_OK = typeof AbortController === "function" && typeof TextDecoder === "function" && typeof ReadableStream === "function";
+let DIRETTA = null;   // { c: AbortController, canale } del collegamento aperto
+async function diretta() {
+  if (!P || !IMP.condividi || !CANALE || !navigator.onLine || DIRETTA || Date.now() < pausaRicevi) return;
+  if (!DIRETTA_OK) return ricevi();                                   // telefoni vecchi: lettura ogni 15 s come prima
+  const c = new AbortController(), canale = CANALE, prog = st.prog, io = { c, canale };
+  DIRETTA = io;
+  let t = 0; const arma = () => { clearTimeout(t); t = setTimeout(() => c.abort(), 75000); };   // ntfy.sh manda un segnale ogni 45 s
+  try {
+    arma();
+    const r = await fetch(NTFY + canale + "/json?since=" + encodeURIComponent(SYNC.ultimo || "all"), { signal: c.signal, cache: "no-store" });
+    if (r.status === 429) {
+      let testo = ""; try { testo = await r.text(); } catch (e) {}
+      troppe({ status: 429, ra: Number(r.headers.get("Retry-After")) || 0, testo, codice: 0 }, false); return;
+    }
+    if (!r.ok || !r.body || typeof r.body.getReader !== "function") { segnaLinea(false); return; }
+    OCCUPATA = 0; segnaLinea(true); testata();
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let resto = "";
+    for (;;) {
+      const x = await rd.read(); if (x.done) break;
+      arma();
+      resto += dec.decode(x.value, { stream: true });
+      const i = resto.lastIndexOf("\n"); if (i < 0) continue;
+      const righe = resto.slice(0, i).split("\n"); resto = resto.slice(i + 1);
+      if (DIRETTA !== io || CANALE !== canale || st.prog !== prog) break;
+      if (!(await elabora(righe, prog))) break;
+    }
+  } catch (e) { if (!c.signal.aborted) segnaLinea(false); }
+  finally { clearTimeout(t); if (DIRETTA === io) DIRETTA = null; try { c.abort(); } catch (e) {} }
+}
+/* 2.6.6: tasto Aggiorna (scheda del vertice): manda subito la coda, rilegge il canale e ridisegna. Al massimo una volta
+   ogni 10 secondi, per non consumare le richieste della rete */
+window.aggiornaOra = async () => {
+  if (!P) return;
+  if (!IMP.condividi) { disegna(); toast("Aggiornato (condivisione spenta)"); return; }
+  if (!navigator.onLine) { disegna(); toast("Il telefono non e' in linea: i dati partono appena torna la rete"); return; }
+  if (Date.now() - (aggiornaOra.t || 0) < 10000) { toast("Aggiornamento appena fatto"); return; }
+  aggiornaOra.t = Date.now();
+  toast("Aggiorno...");
+  pausaInvio = Math.min(pausaInvio, Date.now()); pausaRicevi = Math.min(pausaRicevi, Date.now());
+  const y = $("#main").scrollTop;
+  await Promise.race([Promise.all([svuota(), ricevi()]), dormi(12000)]);
+  riapri();
+  if (!document.querySelector(".dialogo")) { disegna(); $("#main").scrollTop = y; }
+  toast(OCCUPATA ? "Rete occupata: riprovo tra poco" : OUT.length ? "Aggiornato · " + OUT.length + " ancora da inviare" : "Aggiornato");
+};
+/* chiude il collegamento (campagna cambiata, telefono tornato attivo, tasto Aggiorna) e lo riapre subito */
+function riapri() { if (DIRETTA) { try { DIRETTA.c.abort(); } catch (e) {} DIRETTA = null; } diretta(); }
 function applica(m) {
   if (m.k === "b" && Array.isArray(m.x)) {   // pacco del rinvio (2.6.2): i messaggi dentro sono quelli di sempre
     let c = false;
@@ -1232,6 +1301,16 @@ function applica(m) {
     if (cur && (cur.ts || 0) >= (m.x.ts || 0)) return false;
     if (m.x.ver && m.x.dev && m.x.dev === m.d) visto(m.d, 0, String(m.x.ver));   // 2.6.4: versione dell'app di quel telefono
     OPER[m.x.key] = { key: m.x.key, nome: m.x.nome || "", dev: m.x.dev || m.d, ts: m.x.ts || 0 };
+    // 2.6.6: il mio ricevitore l'ha preso un altro telefono ("Lo prendo io"): qui non resta segnato anche come mio
+    const mp = mioPosto(), dev = m.x.dev || m.d;
+    if (mp && m.x.key === mp.sq + "." + mp.ric && dev !== DEV && m.x.nome) {
+      st.oper = ""; PERSO = m.x.key; salvaStato();
+      setTimeout(() => { toast("Il ric. " + mp.ric + " ora lo usa " + m.x.nome + ": scegli il tuo ricevitore"); testata(); }, 50);
+    } else if (!mp && st.oper === "" && PERSO === m.x.key && dev === DEV && m.x.nome && modoSquadre()) {
+      // ...e se me l'ha ridato (lasciato entro 30 minuti) torna mio
+      st.oper = "#" + m.x.key; PERSO = ""; salvaStato();
+      setTimeout(() => { toast("Il ric. " + m.x.key.split(".")[1] + " e' di nuovo tuo"); testata(); }, 50);
+    }
     return true;
   }
   if (m.k === "i" && m.x) {
@@ -1301,7 +1380,7 @@ function avviaCondivisione() {
   inLinea = null;
   // primo avvio della 2.6.2: si rilegge il canale (le ultime 12 ore) per avere anche i pacchi che la 2.6.1 ignorava
   if (!SYNC.v262) { SYNC.v262 = 1; SYNC.ultimo = ""; scrivi(K_SYNC + st.prog, SYNC); }
-  riordinaCoda(); rimandaPropri(); annunciaVersione(); svuota(); ricevi();
+  riordinaCoda(); rimandaPropri(); annunciaVersione(); svuota(); riapri();
 }
 /* ---------------------------------------------------------------- campagna dal capo squadra (2.6.5)
    Il file delle sessioni lo apre solo il capo squadra. Il suo telefono lo manda compresso (3 messaggi per RETE
@@ -1401,13 +1480,13 @@ function aggiornaVista() {
   if (["sessioni", "dettaglio", "registro", "operatore"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
 setInterval(() => {
-  ricevi(); svuota(); if (aggiornaVista.dopo) aggiornaVista();
+  diretta(); svuota(); if (aggiornaVista.dopo) aggiornaVista();   // 2.6.6: riapre il collegamento solo se e' caduto
   pubblicaCampagna();                                                                       // 2.6.5: solo il capo squadra, al massimo ogni 10 ore
   if (!P || Date.now() - (riceviCampagne.t || 0) > 5 * 60000) riceviCampagne();             // 2.6.5: senza campagna ogni 15 s, poi ogni 5 minuti
 }, 15000);
-window.addEventListener("online", () => { if (LIMITE) pausaInvio = 0; svuota(); ricevi(); riceviCampagne(); });   // connessione nuova: il limite puo' essere un altro
+window.addEventListener("online", () => { if (LIMITE) pausaInvio = 0; svuota(); riapri(); riceviCampagne(); });   // connessione nuova: il limite puo' essere un altro
 window.addEventListener("offline", () => segnaLinea(false));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { ricevi(); svuota(); schermoAcceso(true); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { riapri(); svuota(); schermoAcceso(true); } });   // 2.6.6: dopo lo schermo spento il collegamento puo' essere morto
 
 /* ---------------------------------------------------------------- fine sessione e allarme */
 function iniTs(s, r) { return r ? (r.ini_ts || (r.inizio ? tsDa(r.data || s.data, r.inizio) : null)) : null; }
@@ -1766,7 +1845,7 @@ function vImpostazioni() {
 function collegaImpostazioni() {
   const num = (id, d) => { const t = $(id).value.replace(",", ".").trim(); const x = Number(t); return t === "" || !isFinite(x) ? d : x; };
   const comuni = () => { IMP.ts = Date.now(); salvaImp(); inviaImp(); disegna(); };
-  $("#i-cond").addEventListener("change", (e) => { IMP.condividi = e.target.checked; salvaImp(); if (IMP.condividi) avviaCondivisione(); testata(); disegna(); });
+  $("#i-cond").addEventListener("change", (e) => { IMP.condividi = e.target.checked; salvaImp(); if (IMP.condividi) avviaCondivisione(); else if (DIRETTA) { try { DIRETTA.c.abort(); } catch (x) {} DIRETTA = null; } testata(); disegna(); });
   const dd = $("#i-dur");
   if (dd) dd.addEventListener("change", () => { IMP.durata = Math.max(1, Math.round(num("#i-dur", durata()))); IMP.dur_ts = Date.now(); salvaImp(); inviaImp(); disegna(); });
   const df = $("#i-durfile");
