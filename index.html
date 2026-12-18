@@ -124,7 +124,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.7";
+const VERSIONE = "2.6.8";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -410,10 +410,12 @@ function sessione(n) { return (P.sessioni || []).find((s) => s.n === n); }
 function nomeExtra(s) { const x = String(s.nome || "").trim(); return x && !new RegExp("^(sessione|sess\\.?|s)\\s*0*" + s.n + "$", "i").test(x) ? x : ""; }
 function nomeSess(s) { const x = nomeExtra(s); return "Sessione " + s.n + (x ? " - " + x : ""); }
 function miei(s) { return hoRic() ? s.vertici.filter((v) => eMioV(s, v)) : s.vertici; }
+/* 2.6.8: un vertice e' chiuso se ha la fine oppure se il capo squadra ha segnato la sessione fatta (chiusa = quando) */
+function chiuso(r) { return !!(r && (r.fine || r.chiusa)); }
 function statoSess(s) {
   const vv = vedoTutto() ? s.vertici : miei(s); if (!vv.length) return "dafare";
   const r = vv.map((v) => REG[s.n + "|" + v.punto] || {});
-  if (r.every((x) => x.fine)) return "fatta";
+  if (r.every((x) => chiuso(x))) return "fatta";
   if (r.some((x) => x.inizio)) return "corso";
   return "dafare";
 }
@@ -527,7 +529,7 @@ function vProgetti(m) {
   if (progetti.length) h += `<p class="tenue" style="margin:16px 4px 6px">Campagne sul telefono</p>`;
   progetti.forEach((p, i) => {
     const d = p.dati, r = leggi(K_REG + p.id, {});
-    const fatte = Object.values(r).filter((x) => x && x.fine).length;
+    const fatte = Object.values(r).filter((x) => chiuso(x)).length;
     const can = impronta(JSON.stringify(d)).slice(0, 4).toUpperCase();
     const prov = p.capo ? (p.pub ? "mandata alla squadra alle " + hhmm(p.pub) : "va alla squadra quando scegli Capo squadra")
       : p.daCapo ? "dal capo squadra" + (p.capoNome ? " " + p.capoNome : "") + (p.ricevuta ? " · arrivata alle " + hhmm(p.ricevuta) : "") : "aperta da file";
@@ -668,12 +670,12 @@ let PRIMA = null;   // 2.6.5: chi aveva il posto che ho appena preso
 let PERSO = "";     // 2.6.6: il ricevitore che mi ha preso un altro telefono
 
 /* ---------------------------------------------------------------- presa in carico delle sessioni (squadre) */
-function sessAttiva(s) { return caricoDi(s) != null && !s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine); }
+function sessAttiva(s) { return caricoDi(s) != null && !s.vertici.every((v) => chiuso(REG[s.n + "|" + v.punto])); }
 window.prendiSess = (sn, sq) => {
   const s = sessione(sn); if (!s) return;
   if (sq == null) { const p = mioPosto(); if (!p) return; sq = p.sq; }
   const q = squadre()[sq];
-  if (s.vertici.every((v) => (REG[s.n + "|" + v.punto] || {}).fine)) { toast("Sessione gia' fatta"); return; }
+  if (s.vertici.every((v) => chiuso(REG[s.n + "|" + v.punto]))) { toast("Sessione gia' fatta"); return; }
   if (s.vertici.length > q.ricevitori) { chiedi(`<div><b>${esc(q.nome)}</b> ha ${q.ricevitori} ricevitori: la sessione ${s.n} ne vuole ${s.vertici.length}.</div><div>Non si puo' prendere in carico.</div>`, "Chiudi", () => {}); return; }
   const fai = () => {
     const now = Date.now();
@@ -752,10 +754,11 @@ function vDettaglio(m) {
     <table style="margin-top:8px"><tr><th>Ric.</th><th>Vertice</th><th>Operatore</th><th>Stato</th></tr>
     ${vv.map((x) => { const rr = REG[s.n + "|" + x.punto] || {}; return `<tr ${tutto || mieiP.includes(x.punto) ? `onclick="scegliP(${js(x.punto)})" style="cursor:pointer;` : `style="color:var(--tenue);`}${x.punto === st.punto ? "background:#EEF5F0" : ""}${mieiP.includes(x.punto) && hoRic() ? ";font-weight:700" : ""}">
       <td>${x.ric}</td><td>${esc(x.punto)}${x.noto ? ' <span class="tenue">(noto)</span>' : ""}</td><td>${esc(nomeOpV(s, x))}</td>
-      <td>${rr.fine ? "&#10003; " + esc(rr.fine) : rr.inizio ? "dalle " + esc(rr.inizio) : rr.pronto_ts ? '<span style="color:var(--verde);font-weight:700">pronto ' + hhmm(rr.pronto_ts) + "</span>" : '<span class="tenue">in attesa</span>'}</td></tr>`; }).join("")}
+      <td>${rr.fine ? "&#10003; " + esc(rr.fine) : rr.chiusa ? '&#10003; <span class="tenue">chiuso dal capo</span>' : rr.inizio ? "dalle " + esc(rr.inizio) : rr.pronto_ts ? '<span style="color:var(--verde);font-weight:700">pronto ' + hhmm(rr.pronto_ts) + "</span>" : '<span class="tenue">in attesa</span>'}</td></tr>`; }).join("")}
     </table>
     ${bloccoCarico(s)}
     ${rigaFine(s, false)}
+    ${bottoneFatta(s)}
     <div class="tenue" style="margin-top:8px">Basi: ${(s.basi || []).map((b) => esc(b[0] + " - " + b[1])).join(", ")}</div>
     ${(s.spostamenti || []).length && !modoSquadre() ? `<div class="tenue" style="margin-top:4px">Spostamenti: ${s.spostamenti.map((x) => "R" + x.ric + " " + esc(x.da) + " &rarr; " + esc(x.a)).join(", ")}</div>` : ""}
     </div>`;
@@ -1324,7 +1327,7 @@ function applica(m) {
 }
 /* gruppi di campi di un vertice: ognuno con la sua ora di modifica, cosi' due telefoni che cambiano campi
    diversi dello stesso vertice (anche senza rete) non si cancellano a vicenda */
-const GRUPPI = { ini: ["inizio", "ini_ts", "data"], fin: ["fine", "fin_ts"], hant: ["hant"], tipoh: ["tipoh"], note: ["note"], op: ["operatore", "squadra"], sc: ["senza_ctrl"], pr: ["pronto_ts"] };
+const GRUPPI = { ini: ["inizio", "ini_ts", "data"], fin: ["fine", "fin_ts"], hant: ["hant"], tipoh: ["tipoh"], note: ["note"], op: ["operatore", "squadra"], sc: ["senza_ctrl"], pr: ["pronto_ts"], ch: ["chiusa"] };   // ch (2.6.8): vertice chiuso dal capo squadra
 function snap(x) { const o = { __snap: 1 }; for (const g in GRUPPI) o[g] = JSON.stringify(GRUPPI[g].map((f) => x[f] == null ? null : x[f])); return o; }
 function msgVertice(sn, nomeP, x) {
   const y = { t: Object.assign({}, x.t || {}) };
@@ -1491,7 +1494,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /* ---------------------------------------------------------------- fine sessione e allarme */
 function iniTs(s, r) { return r ? (r.ini_ts || (r.inizio ? tsDa(r.data || s.data, r.inizio) : null)) : null; }
 function partiti(s) { return s.vertici.filter((v) => iniTs(s, REG[s.n + "|" + v.punto])).length; }
-function finiti(s) { return s.vertici.filter((v) => (REG[s.n + "|" + v.punto] || {}).fine).length; }
+function finiti(s) { return s.vertici.filter((v) => chiuso(REG[s.n + "|" + v.punto])).length; }
 /* fine prevista = l'ultimo ricevitore che parte + la durata della sessione */
 function finePrevista(s) {
   const t = s.vertici.map((v) => iniTs(s, REG[s.n + "|" + v.punto]));
@@ -1521,6 +1524,35 @@ function rigaFine(s, breve) {
   return `<div class="fineprev ${f <= Date.now() ? "scaduta" : ""}" data-f="${f}"><b>Fine sessione alle ${hhmm(f)}</b> · <span class="cd">${contoRovescia(f)}</span>
     ${breve ? "" : `<div class="tenue">tutti i ${n} ricevitori partiti · ultimo alle ${hhmm(f - durata() * 60000)} + ${durata()} min${fi ? " · " + fi + " gia' chiusi" : ""}</div>`}</div>`;
 }
+/* 2.6.8: il capo squadra puo' segnare fatta una sessione rimasta aperta (un operatore non ha premuto Fine, telefono
+   spento, errore...). I vertici senza fine diventano "chiusi dal capo": l'ora di fine NON si inventa, nel registro
+   resta vuota con la nota. Si puo' riaprire. */
+function bottoneFatta(s) {
+  if (!soloCapo()) return "";
+  const aperti = s.vertici.filter((v) => !chiuso(REG[s.n + "|" + v.punto])).length;
+  const daMe = s.vertici.filter((v) => { const r = REG[s.n + "|" + v.punto]; return r && r.chiusa && !r.fine; }).length;
+  if (aperti) return `<button class="b2" style="width:100%;margin-top:10px" onclick="segnaFatta(${s.n})">&#10003; Segna la sessione fatta (capo squadra)</button>`;
+  if (daMe) return `<button class="b2" style="width:100%;margin-top:10px" onclick="riapriSess(${s.n})">Riapri la sessione</button>`;
+  return "";
+}
+window.segnaFatta = (sn) => {
+  const s = sessione(sn); if (!s || !soloCapo()) return;
+  const aperti = s.vertici.filter((v) => !chiuso(REG[s.n + "|" + v.punto]));
+  if (!aperti.length) return;
+  chiedi(`<div>Segno fatta la <b>${esc(nomeSess(s))}</b>?</div><div>Vertici ancora aperti: ${esc(aperti.map((v) => v.punto).join(", "))}.</div><div class="tenue">L'ora di fine non si inventa: resta vuota con la nota "chiuso dal capo squadra". Si puo' riaprire.</div>`,
+    "Segna fatta", () => {
+      const now = Date.now();
+      aperti.forEach((v) => { const x = reg(s.n, v.punto), p0 = snap(x); x.chiusa = now; registrato(s, v.punto, p0); });
+      toast("Sessione " + s.n + " segnata fatta"); disegna();
+    });
+};
+window.riapriSess = (sn) => {
+  const s = sessione(sn); if (!s || !soloCapo()) return;
+  chiedi(`<div>Riapro la <b>${esc(nomeSess(s))}</b>?</div><div class="tenue">Tornano aperti i vertici chiusi dal capo squadra.</div>`, "Riapri", () => {
+    s.vertici.forEach((v) => { const r = REG[s.n + "|" + v.punto]; if (r && r.chiusa && !r.fine) { const p0 = snap(r); delete r.chiusa; registrato(s, v.punto, p0); } });
+    toast("Sessione " + s.n + " riaperta"); disegna();
+  });
+};
 function interessa(s) { return vedoTutto() || s.vertici.some((v) => eMioV(s, v)); }
 /* avviso a telefono bloccato: messaggio programmato sul canale degli avvisi (app ntfy), lo manda chi fa partire l'ultimo ricevitore */
 function avvisoFine(s) {
@@ -1557,7 +1589,7 @@ function notifica(titolo, testo, tag) {
 function chiediPermessi() { sbloccaAudio(); try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {} }
 let suona = null;
 function allarmeFine(s, f) {
-  const mio = hoRic() ? s.vertici.find((v) => eMioV(s, v) && !(REG[s.n + "|" + v.punto] || {}).fine) : null;
+  const mio = hoRic() ? s.vertici.find((v) => eMioV(s, v) && !chiuso(REG[s.n + "|" + v.punto])) : null;
   notifica("Fine sessione " + s.n, "Alle " + hhmm(f) + ": ferma il ricevitore" + (mio ? " su " + mio.punto : "") + " e premi Fine ora.", "fine" + s.n);
   vibra([800, 300, 800, 300, 800, 300, 800]);
   let n = 0; clearInterval(suona); bip(6, true); suona = setInterval(() => { bip(6, true); vibra([800, 300, 800]); if (++n >= 20) clearInterval(suona); }, 3000);
@@ -1637,7 +1669,7 @@ function ctrlId(sn, p, k) { return sn + "|" + p + "|" + k; }
 function slotAttuale(s, v, now) {
   if (!(IMP.gdop_min > 0)) return null;
   const N = IMP.gdop_min * 60000, r = REG[s.n + "|" + v.punto], ini = iniTs(s, r);
-  if (!ini || r.fine) return null;
+  if (!ini || chiuso(r)) return null;
   const k = Math.floor((now - ini) / N); if (k < 1) return null;
   const f = finePrevista(s), prev = ini + k * N;
   if (f && (prev > f - 60000 || now >= f)) return null;      // sessione finita o all'ultimo minuto: niente controlli
@@ -1799,13 +1831,13 @@ function righeRegistro() {
   P.sessioni.forEach((s) => {
     const fp = finePrevista(s);
     s.vertici.forEach((v) => {
-      const r = REG[s.n + "|" + v.punto]; if (!r || (!r.inizio && !r.fine && r.hant == null && !r.note && !r.pronto_ts)) return;
+      const r = REG[s.n + "|" + v.punto]; if (!r || (!r.inizio && !r.fine && !r.chiusa && r.hant == null && !r.note && !r.pronto_ts)) return;
       const cc = Object.values(CTRL).filter((c) => c.sessione === s.n && c.punto === v.punto);
       const ini = iniTs(s, r), fin = r.fin_ts || (r.fine ? tsDa(r.data || s.data, r.fine) : null);
       out.push({ sessione: s.n, nome_sessione: s.nome || "", data: r.data || s.data || "", punto: v.punto, ricevitore: v.ric, squadra: r.squadra || (caricoDi(s) != null ? nomeSq(caricoDi(s)) : ""), operatore: r.operatore || nomeOpV(s, v),
         file: v.file, h_antenna: r.hant, tipo_altezza: r.tipoh || "verticale", pronto: r.pronto_ts ? hhmm(r.pronto_ts) : "", inizio: r.inizio || "", fine: r.fine || "",
         durata_min: ini && fin ? Math.round((fin - ini) / 60000) : null, fine_sessione_calcolata: fp ? hhmm(fp) : "",
-        inizio_previsto: s.inizio, fine_previsto: s.fine, controlli_gdop: cc.length, gdop_max: cc.some((c) => c.gdop != null) ? Math.max(...cc.filter((c) => c.gdop != null).map((c) => c.gdop)) : null, note: r.note || "" });
+        inizio_previsto: s.inizio, fine_previsto: s.fine, controlli_gdop: cc.length, gdop_max: cc.some((c) => c.gdop != null) ? Math.max(...cc.filter((c) => c.gdop != null).map((c) => c.gdop)) : null, note: (r.note || "") + (r.chiusa && !r.fine ? (r.note ? " · " : "") + "chiuso dal capo squadra il " + new Date(r.chiusa).toLocaleString("it-IT").slice(0, 17) : "") });
     });
   });
   return out;
