@@ -124,6 +124,15 @@
   .bar i { display: block; height: 100%; }
   .tel-ok { color: var(--verde); } .tel-old { color: var(--rosso); font-weight: 700; } .tel-zitto { color: #8A6400; }
   .mg select, .mg-tutte select { width: auto; min-width: 130px; padding: 4px 6px; font-size: 13.5px; }
+  .op-r { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--bordo); }
+  .op-r > div:first-child { flex: 0 0 50px; color: var(--tenue); } .op-r > div:nth-child(2) { flex: 1 1 auto; min-width: 0; }
+  .op-b { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; } .op-b button { padding: 5px 10px; font-size: 13px; }
+  .op-capo { background: var(--verde); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .op-avv { background: #FFF1DD; border: 1px solid var(--arancio); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; line-height: 1.5; }
+  #h-oper.manca { background: var(--arancio); color: #fff; }
+  .ask-b { padding: 5px 10px; font-size: 13px; }
+  .ask { font-size: 12.5px; border-radius: 8px; padding: 6px 9px; margin-top: 5px; line-height: 1.45; }
+  .ask.ok { background: #E6F3EB; } .ask.zit { background: #FFF1DD; } .ask.att { background: #EEF0EC; color: var(--tenue); }
   .mg-cerca { max-width: 260px; padding: 7px 10px !important; font-size: 14px !important; }
   @media (max-width: 1250px) { .mg { grid-template-columns: 1fr; } }
   .mg-tutte .stato.clic { cursor: pointer; user-select: none; }
@@ -164,6 +173,7 @@
   <button data-v="schema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/><circle cx="12" cy="6" r="2"/><path d="M7.5 15.5 11 7.8M13 7.8l3.5 7.7M8 17h8"/></svg>Schema</button>
   <button data-v="registro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>Registro</button>
   <button data-v="manager" id="nav-mg" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 3 2 4-5"/></svg>Manager</button>
+  <button data-v="operatori" id="nav-op" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6M16 5.2a3.2 3.2 0 0 1 0 5.8M17.5 14.4c2.2.8 3.5 2.8 3.5 5.6"/></svg>Operatori</button>
   <button data-v="progetti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h7l2 2h9v10H3z"/></svg>Progetti</button>
 </nav>
 <div id="toast"></div>
@@ -177,10 +187,11 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.11";
+const VERSIONE = "2.6.12";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
+const K_TEL = "terra_sess_tel_";       // 2.6.12: carte dei telefoni, assegnazioni del capo squadra, mie scelte
 const K_VISTI = "terra_sess_visti_";   // 2.6.4: per ogni telefono, ultimo messaggio ricevuto e versione dell'app
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -205,6 +216,10 @@ const EN_ESATTE = {
   "Mandalo sul telefono (WhatsApp, email, cloud) e aprilo qui. Poi l'app funziona anche senza internet.": "Send it to the phone (WhatsApp, email, cloud) and open it here. Then the app also works without internet.",
   "Apri file delle sessioni": "Open sessions file", "Campagne sul telefono": "Campaigns on this phone", "Apri": "Open", "Aperta": "Opened", "Elimina": "Delete",
   "Elimino la campagna": "Delete the campaign", "e il suo registro da questo telefono?": "and its log from this phone?", "Esporta prima il registro se ti serve.": "Export the log first if you need it.",
+  "Operatori": "Operators", "Senza ricevitore": "Without receiver", "Capo squadra": "Team leader", "Sei tu il capo squadra?": "Are you the team leader?", "Sono il capo squadra": "I am the team leader",
+  "Gli operatori devono scegliere il loro ricevitore.": "Operators must choose their receiver.", "nessun telefono": "no phone", "nessuno, per ora": "none, for now",
+  "Le assegnazioni le cambia il capo squadra. Il tuo ricevitore lo scegli toccando il nome in alto.": "The team leader changes the assignments. Choose your receiver by tapping the name at the top.",
+  "Ora sei capo squadra": "You are now the team leader", "Il capo squadra ti ha tolto il ricevitore": "The team leader removed your receiver",
   "Chi sei?": "Who are you?", "L'app mette in evidenza i tuoi vertici e le tue sessioni.": "The app highlights your vertices and your sessions.",
   "Tutti": "All", "Tutte": "All", "da fare": "to do", "in corso": "in progress", "fatta": "done",
   "· vedo tutti i vertici, senza un ricevitore mio": "· I see all vertices, without a receiver of my own",
@@ -311,6 +326,7 @@ const EN_FRASI = [
   ["non protetti: il telefono li puo' cancellare se manca spazio. Installa l'app sulla schermata Home ed esporta il registro ogni sera", "not protected: the phone may delete them when space runs out. Install the app on the Home screen and export the log every evening"],
   ["E' pronta la versione ", "Version ready: "], ["meglio aggiornare a sessione ferma", "better to update when no session is running"], ["Aggiorna", "Update"],
   ["questo telefono", "this phone"], ["nessun telefono", "no phone"], ["⚠ versione vecchia, da aggiornare", "⚠ old version, update it"], ["mai sentito", "never heard"], ["ultimo messaggio alle ", "last message at "], ["ultimo messaggio il ", "last message on "], ["fatta il ", "done on "], ["iniziata il ", "started on "], ["Nome del ric. ", "Name removed from rec. "], [" tolto", ""],
+  ["Il capo squadra ha chiesto lo stato: ho risposto", "The team leader asked for the status: answered"],
   ["limite di ntfy.sh finito: 250 messaggi al giorno per connessione. I dati restano in coda e partono da soli quando si azzera", "ntfy.sh limit reached: 250 messages a day per connection. The data stays queued and is sent automatically when it resets"],
   [", o subito se cambi connessione (spegni e riaccendi i dati mobili)", ", or right away if you change connection (turn mobile data off and on)"], ["limite messaggi finito", "message limit reached"],
   ["fine = ultimo ricevitore partito + durata", "end = last receiver started + duration"],
@@ -365,6 +381,7 @@ let P = null, REG = {};          // progetto aperto e registro (per "sessione|pu
 let pos = null, guarda = null, rotta = null;  // posizione GPS e direzione del telefono
 let CARICO = {}, OPER = {}, NOME = leggi(K_NOME, "");   // presa in carico delle sessioni, chi c'e' su ogni ricevitore, il mio nome
 let PROTETTI = null;   // 2.6.4: dati protetti dal browser (true/false), null se il telefono non lo dice
+let TEL = {}, ASS = {}, TM = { ass: 0, mio: 0, sig: "", t: 0 };   // 2.6.12
 let VISTI = {};   // 2.6.4: { telefono: { t: ultimo messaggio ricevuto, v: versione dell'app } }
 let CTRL = {}, IMP = {}, OUT = [], SYNC = { ultimo: "", inviato: 0 }, SUONATI = {}, CANALE = "", inLinea = null;  // controlli, impostazioni, condivisione
 let DEV = leggi(K_DEV, ""); if (!DEV) { DEV = Math.random().toString(36).slice(2, 10); scrivi(K_DEV, DEV); }
@@ -444,6 +461,7 @@ function apriProgetto(id) {
   CARICO = P ? leggi(K_CAR + id, {}) : {};
   OPER = P ? leggi(K_OPER + id, {}) : {};
   VISTI = P ? leggi(K_VISTI + id, {}) : {};
+  { const x = P ? leggi(K_TEL + id, {}) : {}; TEL = x.tel || {}; ASS = x.ass || {}; TM = Object.assign({ ass: 0, mio: 0, sig: "", t: 0 }, x.tm || {}); }
   CANALE = P ? "terra-" + impronta(JSON.stringify(P)) : "";
   if (P && st.oper && st.oper !== "*") {
     if (modoSquadre()) { const p = mioPosto(), q = p && squadre()[p.sq]; if (!q || p.ric > q.ricevitori) st.oper = ""; }
@@ -453,6 +471,7 @@ function apriProgetto(id) {
 }
 function salvaReg() { if (st.prog) scrivi(K_REG + st.prog, REG); }
 function salvaCtrl() { if (st.prog) scrivi(K_CTRL + st.prog, CTRL); }
+function salvaTel() { if (st.prog) scrivi(K_TEL + st.prog, { tel: TEL, ass: ASS, tm: TM }); }
 function salvaImp() { if (st.prog) scrivi(K_IMP + st.prog, IMP); }
 function salvaCar() { if (st.prog) { scrivi(K_CAR + st.prog, CARICO); scrivi(K_OPER + st.prog, OPER); } }
 function chiediChi() { return P && ((P.operatori || []).length || modoSquadre()); }
@@ -567,14 +586,17 @@ function disegna() {
   if (st.vista === "manager" && !manager()) st.vista = "sessioni";
   $("#nav-mg").hidden = !manager();
   m.classList.toggle("largo", st.vista === "manager");
+  $("#nav-op").hidden = !modoSquadre();
+  if (st.vista === "operatori" && !modoSquadre()) st.vista = "sessioni";
   if (!P && st.vista !== "progetti") st.vista = "progetti";
   $("#nav").hidden = !P;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("att", b.dataset.v === st.vista || (st.vista === "dettaglio" && b.dataset.v === "sessioni")));
   $("#h-tit").textContent = P ? P.progetto || "Rete GNSS" : "TERRA Sessioni";
   testata();
-  const ho = $("#h-oper"); ho.hidden = !chiediChi(); if (hoRic()) { const r2 = [mioPosto() ? nomeSq(mioPosto().sq) : "", st.capo ? "capo" : ""].filter(Boolean).join(" · "); ho.innerHTML = "<b>" + esc(io()) + "</b>" + (r2 ? "<small>" + esc(r2) + "</small>" : ""); } else ho.textContent = "Capo squadra";
+  const ho = $("#h-oper"); ho.hidden = !chiediChi(); if (hoRic()) { const r2 = [mioPosto() ? nomeSq(mioPosto().sq) : "", st.capo ? "capo" : ""].filter(Boolean).join(" · "); ho.innerHTML = "<b>" + esc(io()) + "</b>" + (r2 ? "<small>" + esc(r2) + "</small>" : ""); } else ho.textContent = modoSquadre() && !soloCapo() ? "Chi sei?" : "Capo squadra";   // 2.6.12: senza ricevitore non vuol dire capo squadra
+  ho.classList.toggle("manca", modoSquadre() && !hoRic() && !soloCapo());
   if (st.vista !== "schema" && st.vista !== "dettaglio") fermaGps();
-  ({ progetti: vProgetti, operatore: vOperatore, sessioni: vSessioni, dettaglio: vDettaglio, schema: vSchema, registro: vRegistro, manager: vManager }[st.vista] || vSessioni)(m);
+  ({ progetti: vProgetti, operatore: vOperatore, sessioni: vSessioni, dettaglio: vDettaglio, schema: vSchema, registro: vRegistro, manager: vManager, operatori: vOperatori }[st.vista] || vSessioni)(m);
 }
 
 function vProgetti(m) {
@@ -611,7 +633,7 @@ window.togliProg = (i) => {
   chiedi(`Elimino la campagna <b>${esc(progetti[i].nome)}</b> e il suo registro da questo telefono?<br><span class="tenue">Esporta prima il registro se ti serve.</span>`, "Elimina", () => {
     const p = progetti.splice(i, 1)[0];
     // tutto della campagna: registro, controlli, impostazioni, coda, canale, allarmi gia' suonati e foto
-    [K_REG, K_CTRL, K_IMP, K_OUT, K_SYNC, K_SUON, K_VISTI].forEach((k) => { try { localStorage.removeItem(k + p.id); } catch (e) {} });
+    [K_REG, K_CTRL, K_IMP, K_OUT, K_SYNC, K_SUON, K_VISTI, K_TEL].forEach((k) => { try { localStorage.removeItem(k + p.id); } catch (e) {} });
     fotoTogliProg(p.id).catch(() => {});
     scrivi(K_PROG, progetti);
     if (st.prog === p.id) { P = null; st.prog = null; REG = {}; CTRL = {}; OUT = []; SUONATI = {}; CANALE = ""; }
@@ -633,7 +655,7 @@ function vOperatore(m) {
       }
       h += `</div>`;
     });
-    h += `<button class="b2" style="width:100%;text-align:left;margin-top:16px" onclick="scegliOper(-1)"><b>Capo squadra senza ricevitore</b> <span class="tenue">· vedo e compilo tutti i vertici di tutte le squadre</span></button>`;
+    h += `<button class="b2" style="width:100%;text-align:left;margin-top:16px" onclick="scegliCapo()"><b>Capo squadra senza ricevitore</b> <span class="tenue">· vedo e compilo tutti i vertici di tutte le squadre</span></button>`;
     // 2.6.3: il capo squadra scrive i nomi degli operatori sui ricevitori (arrivano a tutti i telefoni)
     if (st.oper === "*" || st.capo) {
       h += `<div class="scheda" style="margin-top:14px"><b>Nomi dei ricevitori</b><div class="tenue">solo il capo squadra · compaiono nelle sessioni e nel registro di tutti i telefoni; se l'operatore scrive il suo nome sul suo telefono, vale il suo</div>`;
@@ -658,9 +680,13 @@ function vOperatore(m) {
     <input type="checkbox" id="o-capo" ${st.capo ? "checked" : ""}></div></div>
     <p class="tenue" style="margin:10px 4px">Gli operatori vedono lo stato di tutta la sessione, ma aprono e compilano solo i propri vertici.</p>`;
   m.innerHTML = h;
-  $("#o-capo").addEventListener("change", (e) => { st.capo = e.target.checked; salvaStato(); testata(); pubblicaCampagna(); });
+  $("#o-capo").addEventListener("change", (e) => {
+    const c = e.target, metti2 = (v) => { c.checked = v; st.capo = v; salvaStato(); testata(); sceltoIo(); pubblicaCampagna(); };
+    if (!c.checked || !modoSquadre()) { metti2(c.checked); return; }
+    c.checked = false; confermaCapo(() => metti2(true));
+  });
   const en = $("#o-nome");
-  if (en) en.addEventListener("change", () => { NOME = en.value.trim(); scrivi(K_NOME, NOME); presenza(); testata(); });
+  if (en) en.addEventListener("change", () => { NOME = en.value.trim(); scrivi(K_NOME, NOME); presenza(); carta(); testata(); });
   document.querySelectorAll(".nomeric").forEach((e) => e.addEventListener("change", () => nomeRic(Number(e.dataset.sq), Number(e.dataset.ric), e.value)));
 }
 /* 2.6.3: nome di un ricevitore scritto dal capo squadra. Stesso messaggio "o" di sempre (anche la 2.6.1 lo legge);
@@ -668,11 +694,21 @@ function vOperatore(m) {
 function nomeRic(sq, ric, nome) {
   const key = sq + "." + ric, o = OPER[key]; nome = String(nome || "").trim();
   if (((o && o.nome) || "") === nome) return;
-  const x = { key, nome, dev: (o && o.dev) || DEV, ts: Date.now() };
+  const x = { key, nome, dev: (o && o.dev) || DEV, ts: Date.now(), solo: 1 };   // solo (2.6.12): cambia il nome, non il telefono
   OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
   toast(nome ? "Ric. " + ric + " di " + nomeSq(sq) + ": " + nome : "Nome del ric. " + ric + " tolto");
 }
-window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; vai("sessioni", { sess: null }); pubblicaCampagna(); };
+/* 2.6.12: capo squadra solo dopo una conferma (prima bastava un tocco per sbaglio) */
+function confermaCapo(fai) {
+  const altri = [...new Set(telefoni().filter((x) => x.capo && !x.io && x.nome && !stessoNome(x.nome, NOME)).map((x) => x.nome))];
+  chiedi(`<div><b>Sei tu il capo squadra?</b></div><div>Gli operatori devono scegliere il loro ricevitore.</div>${altri.length ? `<div style="margin-top:8px">Adesso il capo squadra: <b>${esc(altri.join(", "))}</b></div>` : ""}`, "Sono il capo squadra", fai);
+}
+window.scegliCapo = () => {
+  const en = $("#o-nome"); if (en) { NOME = en.value.trim(); scrivi(K_NOME, NOME); }
+  if (soloCapo() && !hoRic()) { scegliOper(-1); return; }
+  confermaCapo(() => scegliOper(-1));
+};
+window.scegliOper = (i) => { if (mioPosto()) lasciaPosto(); st.oper = i < 0 ? "*" : P.operatori[i]; sceltoIo(); vai("sessioni", { sess: null }); pubblicaCampagna(); };
 /* squadra e ricevitore: avvisa se lo stesso posto lo usa un altro telefono */
 window.scegliPosto = (sq, ric) => {
   const en = $("#o-nome"); if (en) { NOME = en.value.trim(); scrivi(K_NOME, NOME); }
@@ -682,11 +718,12 @@ window.scegliPosto = (sq, ric) => {
     const pr = mioPosto(); if (pr && (pr.sq !== sq || pr.ric !== ric)) lasciaPosto();
     // 2.6.5: chi c'era prima su questo posto: se lo lascio entro 30 minuti (tocco per sbaglio) il posto torna a lui
     PRIMA = o && o.nome && o.dev && o.dev !== DEV ? { key: sq + "." + ric, nome: o.nome, dev: o.dev, ver: o.ver, t: Date.now() } : null;
-    st.oper = "#" + sq + "." + ric; presenza(); vai("sessioni", { sess: null });
+    st.oper = "#" + sq + "." + ric; presenza(); sceltoIo(); vai("sessioni", { sess: null });
   };
   if (o && o.nome && o.dev !== DEV) { chiedi(`<div>Il ricevitore ${ric} di <b>${esc(nomeSq(sq))}</b> lo sta usando <b>${esc(o.nome)}</b> su un altro telefono.</div><div>Lo prendi tu?</div>`, "Lo prendo io", fai); return; }
   fai();
 };
+function chiSono() { return io() || (soloCapo() ? "Capo squadra" : NOME || "Senza ricevitore"); }
 function presenza() {
   const p = mioPosto(); if (!p) return;
   const x = { key: p.sq + "." + p.ric, nome: NOME, dev: DEV, ts: Date.now(), ver: VERSIONE };   // ver: dalla 2.6.4, le versioni prima la ignorano
@@ -741,7 +778,7 @@ window.prendiSess = (sn, sq) => {
   if (s.vertici.length > q.ricevitori) { chiedi(`<div><b>${esc(q.nome)}</b> ha ${q.ricevitori} ricevitori: la sessione ${s.n} ne vuole ${s.vertici.length}.</div><div>Non si puo' prendere in carico.</div>`, "Chiudi", () => {}); return; }
   const fai = () => {
     const now = Date.now();
-    CARICO[s.n] = { sq, t0: now, ts: now, nome: io() || "Capo squadra" };
+    CARICO[s.n] = { sq, t0: now, ts: now, nome: chiSono() };
     salvaCar(); invia({ k: "p", s: s.n, ts: now, x: CARICO[s.n] });
     toast("Sessione " + s.n + " in carico a " + q.nome); disegna();
   };
@@ -753,10 +790,10 @@ window.prendiSess = (sn, sq) => {
 };
 window.lasciaSess = (sn) => {
   const s = sessione(sn); if (!s || caricoDi(s) == null) return;
-  const fai = () => { const now = Date.now(); CARICO[s.n] = { sq: null, t0: 0, ts: now, nome: io() || "Capo squadra" }; salvaCar(); invia({ k: "p", s: s.n, ts: now, x: CARICO[s.n] }); toast("Sessione " + s.n + " libera"); disegna(); };
+  const fai = () => { const now = Date.now(); CARICO[s.n] = { sq: null, t0: 0, ts: now, nome: chiSono() }; salvaCar(); invia({ k: "p", s: s.n, ts: now, x: CARICO[s.n] }); toast("Sessione " + s.n + " libera"); disegna(); };
   chiedi(`<div>Lascio la sessione ${s.n}${partiti(s) ? " <b>gia' iniziata</b>" : ""}?</div><div class="tenue">Torna libera e la puo' prendere un'altra squadra.</div>`, "Lascia", fai, !!partiti(s));
 };
-function puoLasciare(s) { const p = mioPosto(); return st.capo || !hoRic() || (!!p && caricoDi(s) === p.sq); }
+function puoLasciare(s) { const p = mioPosto(); return soloCapo() || (!!p && caricoDi(s) === p.sq); }
 function avvisoConflitto(sn, vinto) {
   chiedi(`<div><b>Sessione ${sn}</b>: l'aveva gia' presa <b>${esc(nomeSq(vinto))}</b> prima di voi (eravate senza rete).</div><div>La sessione resta a ${esc(nomeSq(vinto))}: parlatevi prima di misurare.</div>`, "Ho capito", () => {});
 }
@@ -764,12 +801,159 @@ function bloccoCarico(s) {
   if (!modoSquadre()) return "";
   const sq = caricoDi(s), p = mioPosto(), c = CARICO[s.n] || {};
   if (sq == null) {
-    if (vedoTutto() && (st.capo || !p)) return `<div class="avviso" style="margin-top:10px"><b>Sessione libera</b><div class="tenue">assegnala a una squadra</div>
+    if (soloCapo()) return `<div class="avviso" style="margin-top:10px"><b>Sessione libera</b><div class="tenue">assegnala a una squadra</div>
       <div class="bottoni" style="flex-wrap:wrap">${squadre().map((q, i) => `<button class="b2" onclick="prendiSess(${s.n},${i})">${esc(q.nome)}</button>`).join("")}</div></div>`;
     return p ? `<div class="avviso" style="margin-top:10px"><b>Sessione libera</b><div class="tenue">la puo' fare qualsiasi squadra</div><button class="b" style="width:100%;margin-top:8px" onclick="prendiSess(${s.n})">Prendi in carico per ${esc(nomeSq(p.sq))}</button></div>` : "";
   }
   return `<div class="riga" style="margin-top:10px;gap:8px"><div style="flex:1"><b>In carico a ${esc(nomeSq(sq))}</b><div class="tenue">${c.nome ? "presa da " + esc(c.nome) + (c.t0 ? " alle " + hhmm(c.t0) : "") : ""}</div></div>
     ${puoLasciare(s) ? `<button class="b2" onclick="lasciaSess(${s.n})">Lascia</button>` : ""}</div>`;
+}
+
+/* ---------------------------------------------------------------- 2.6.12: OPERATORI
+   Chi e' il capo squadra, chi ha quale ricevitore, chi e' rimasto senza. Ogni telefono manda la sua "carta" (messaggio
+   "t": nome, ricevitore, capo, versione) all'apertura (al massimo ogni 6 ore) e quando cambia. Il capo squadra assegna
+   un telefono con un messaggio "w": il telefono si imposta da solo, subito o quando riapre l'app. Vale l'ultima
+   scelta, del capo (ASS) o dell'operatore (TM.mio). Le versioni prima ignorano questi due messaggi. */
+function carta() {
+  if (!modoSquadre() || !IMP.condividi) return;
+  const x = { nome: NOME, oper: st.oper || "", capo: soloCapo() ? 1 : 0, ver: VERSIONE, ass: TM.ass, mio: TM.mio }, sig = JSON.stringify(x);
+  if (sig === TM.sig && Date.now() - TM.t < 6 * 3600000) return;
+  TM.sig = sig; TM.t = Date.now(); salvaTel();
+  invia({ k: "t", ts: TM.t, x });
+}
+function sceltoIo() { TM.mio = Date.now(); salvaTel(); carta(); }
+/* all'apertura prima si legge il canale, poi ci si presenta: un telefono rimasto chiuso non si riprende un posto
+   che intanto il capo squadra ha dato a un altro */
+async function annuncia() {
+  const prog = st.prog;
+  if (!P || !IMP.condividi || annuncia.fatto === prog || annuncia.in || !navigator.onLine) return;
+  annuncia.in = true;
+  try { if (await ricevi() && st.prog === prog) { annuncia.fatto = prog; annunciaVersione(); carta(); } } finally { annuncia.in = false; }
+}
+function ribadisci(nome, dopo) {
+  const p = mioPosto(); if (!p) return;
+  const x = { key: p.sq + "." + p.ric, nome: nome || NOME, dev: DEV, ts: Math.max(Date.now(), (dopo || 0) + 1), ver: VERSIONE };
+  OPER[x.key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x }); aggiornaVista();
+}
+function riceviCarta(m) {
+  const x = m.x, c = TEL[m.d]; if (c && (c.ts || 0) >= (m.ts || 0)) return false;
+  TEL[m.d] = { nome: String(x.nome || ""), oper: String(x.oper || ""), capo: x.capo ? 1 : 0, ver: String(x.ver || ""), ass: x.ass || 0, mio: x.mio || 0, ts: m.ts || 0 };
+  if (x.ver) visto(m.d, 0, String(x.ver));
+  // assegnazione mandata da qui e mai arrivata (app vecchia o chiusa per piu' di un giorno): si rimanda
+  const a = ASS[m.d]; if (a && a.da === DEV && inAttesa(m.d)) setTimeout(() => invia({ k: "w", ts: a.ts, x: a }), 50);
+  return true;
+}
+function inAttesa(dev) { const a = ASS[dev], c = TEL[dev] || {}; return !!a && dev !== DEV && a.ts > Math.max(c.ass || 0, c.mio || 0); }
+function riceviAssegna(x) {
+  if (x.dev === DEV) return applicaAssegna(x);
+  if (ASS[x.dev] && (ASS[x.dev].ts || 0) >= (x.ts || 0)) return false;
+  ASS[x.dev] = x; return true;
+}
+/* il telefono assegnato si imposta da solo */
+function applicaAssegna(x) {
+  if (!modoSquadre() || !(x.ts > TM.ass) || !(x.ts > TM.mio)) return false;
+  const k = /^(\d+)\.(\d+)$/.exec(x.key || ""), q = k && squadre()[+k[1]]; if (x.key && (!q || +k[2] < 1 || +k[2] > q.ricevitori)) return false;
+  const nuovo = x.key ? "#" + x.key : x.capo ? "*" : "";
+  if (mioPosto() && st.oper !== nuovo) { PRIMA = null; lasciaPosto(); }
+  st.oper = nuovo; st.capo = !!x.capo; PERSO = ""; TM.ass = x.ts;
+  if (x.nome) { NOME = String(x.nome); scrivi(K_NOME, NOME); }
+  if (!nuovo) st.vista = "operatore"; else if (st.vista === "operatore") st.vista = "sessioni";
+  salvaStato(); salvaTel(); if (x.key) presenza(); carta(); pubblicaCampagna();
+  setTimeout(() => { testata(); aggiornaVista(); toast(x.key ? "Assegnato a te: " + nomeSq(+k[1]) + ", Ric. " + k[2] : nuovo ? "Ora sei capo squadra" : "Il capo squadra ti ha tolto il ricevitore"); }, 60);
+  return true;
+}
+/* tutti i telefoni conosciuti; quelli senza ricevitore e zitti da 3 giorni non si mostrano */
+function telefoni() {
+  const out = [{ dev: DEV, nome: NOME, oper: st.oper || "", capo: soloCapo(), ver: VERSIONE, t: Date.now(), io: true, carta: true }], posto = {};
+  Object.values(OPER).forEach((o) => { if (o && o.dev && o.nome && o.dev !== DEV) posto[o.dev] = o; });
+  new Set([...Object.keys(TEL), ...Object.keys(VISTI), ...Object.keys(posto)]).forEach((d) => {
+    if (d === DEV) return;
+    const c = TEL[d], o = posto[d], v = VISTI[d] || {}, t = Math.max(v.t || 0, c ? c.ts : 0);
+    if (!o && Date.now() - t > 3 * 86400000) return;
+    if (c) out.push({ dev: d, nome: c.nome || (o && o.nome) || "", oper: c.oper, capo: !!c.capo, ver: c.ver, t, carta: true });
+    else out.push({ dev: d, nome: o ? o.nome : "", oper: o ? "#" + o.key : "", capo: false, ver: v.v || "", t, carta: false });
+  });
+  return out;
+}
+function nomeTel(x) { return x.nome || (x.io ? "Questo telefono" : "Telefono " + x.dev.slice(0, 5)); }
+function nomeKey(k) { const [a, b] = k.split("."); return nomeSq(+a) + " Ric. " + b; }
+function quandoTel(x) {
+  if (x.io) return "questo telefono · " + VERSIONE;
+  const d = new Date(x.t), gg = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  return (x.ver || "versione vecchia") + " · " + (!x.t ? "mai sentito" : "ultimo messaggio " + (oggi() === gg + "/" + d.getFullYear() ? "alle " : "il " + gg + " alle ") + hhmm(x.t));
+}
+/* che cosa non torna (testo gia' pronto per la pagina) */
+function avvisiOp() {
+  const tt = telefoni(), out = [], per = {};
+  tt.forEach((x) => { if (x.carta && !x.oper && !x.capo && !inAttesa(x.dev)) out.push("<b>" + esc(nomeTel(x)) + "</b> non ha scelto il ricevitore"); if (x.carta && x.oper[0] === "#") (per[x.oper.slice(1)] = per[x.oper.slice(1)] || []).push(x); });
+  Object.keys(per).forEach((k) => { if (per[k].length > 1) out.push("<b>" + esc(nomeKey(k)) + "</b> lo usano in " + per[k].length + ": " + per[k].map((x) => esc(nomeTel(x))).join(", ")); });
+  const capi = []; tt.forEach((x) => { if (x.capo && x.nome && !capi.some((n) => stessoNome(n, x.nome))) capi.push(x.nome); });
+  if (capi.length > 1) out.push("Capi squadra: <b>" + capi.map(esc).join(", ") + "</b>");
+  return out;
+}
+function rigaTel(x, sin, key, capo) {
+  const nome = x ? nomeTel(x) : (OPER[key] || {}).nome || "", att = x && inAttesa(x.dev) ? ASS[x.dev] : null, ask = key || (x ? "@" + x.dev : "");
+  return `<div class="op-r"><div>${sin}</div><div><b>${esc(nome || "libero")}</b> ${x && x.capo ? '<span class="op-capo">Capo squadra</span>' : ""}
+    <div class="tenue" style="font-size:12.5px">${x ? esc(quandoTel(x)) : nome ? "nessun telefono" : ""}</div>
+    ${att ? `<div class="ask zit">Assegnato alle ${hhmm(att.ts)}: ${esc(att.key ? nomeKey(att.key) : att.capo ? "Capo squadra" : "senza ricevitore")}. ${primaDi(x.ver, "2.6.12") ? "Lo prende quando aggiorna l'app" : "Lo prende appena apre l'app"}</div>` : ""}${capo && ask ? esitoAsk(ask) : ""}</div>
+    ${capo ? `<div class="op-b"><button class="b2" onclick="assegna(${js(x ? x.dev : "")},${js(key || "")})">${x && key ? "Cambia" : "Assegna"}</button>${x && !x.io ? `<button class="b2" onclick="interroga(${js(ask)})">Interroga</button>` : ""}</div>` : ""}</div>`;
+}
+function vOperatori(m) {
+  const tt = telefoni(), capo = soloCapo(), av = avvisiOp(), visti2 = new Set();
+  let h = `<p class="grande" style="margin-top:6px;margin-bottom:10px;padding:0 4px">Operatori</p>`;
+  if (av.length) h += `<div class="op-avv">${av.map((x) => "<div>&#9888; " + x + "</div>").join("")}</div>`;
+  const capi = tt.filter((x) => x.capo);
+  h += `<div class="scheda"><b>Capo squadra</b>${capi.length ? capi.map((x) => { if (x.oper[0] !== "#") visti2.add(x.dev); return rigaTel(x, "&#9733;", "", capo && x.oper[0] !== "#").replace(' <span class="op-capo">Capo squadra</span>', x.oper[0] === "#" ? ` <span class="tenue">${esc(nomeKey(x.oper.slice(1)))}</span>` : ""); }).join("") : '<div class="tenue">nessuno, per ora</div>'}</div>`;
+  squadre().forEach((q, i) => {
+    h += `<div class="scheda"><b>${esc(q.nome)}</b>`;
+    for (let k = 1; k <= q.ricevitori; k++) {
+      const key = i + "." + k, o = OPER[key]; let qui = tt.filter((x) => x.oper === "#" + key);
+      if (o && o.nome) qui = qui.sort((a, b) => (b.dev === o.dev) - (a.dev === o.dev));
+      if (!qui.length) h += rigaTel(null, "Ric. " + k, key, capo);
+      qui.forEach((x) => { visti2.add(x.dev); h += rigaTel(x, "Ric. " + k, key, capo); });
+    }
+    h += `</div>`;
+  });
+  const senza = tt.filter((x) => !visti2.has(x.dev));
+  if (senza.length) h += `<div class="scheda"><b>Senza ricevitore</b>${senza.map((x) => rigaTel(x, "-", "", capo)).join("")}</div>`;
+  h += `<p class="tenue" style="margin:10px 4px">${capo ? `Un telefono compare qui dopo aver aperto l'app una volta con internet. Per chi non ha il telefono: <a class="link" href="#" onclick="vai('operatore');return false">Nomi dei ricevitori</a>` : "Le assegnazioni le cambia il capo squadra. Il tuo ricevitore lo scegli toccando il nome in alto."}</p>`;
+  m.innerHTML = h;
+}
+/* finestra del capo squadra: telefono, nome, ricevitore, ruolo */
+window.assegna = (dev, key) => {
+  if (!soloCapo()) return;
+  const tt = telefoni(), posti = []; squadre().forEach((q, i) => { for (let k = 1; k <= q.ricevitori; k++) posti.push(i + "." + k); });
+  chiedi(`<b>Assegna telefono</b>
+    <label class="campo">Telefono</label><select id="as-dev"><option value="">scegli...</option>${tt.map((x) => `<option value="${esc(x.dev)}">${esc(nomeTel(x))}${x.io ? " (questo)" : ""}${x.oper[0] === "#" ? " - " + esc(nomeKey(x.oper.slice(1))) : x.capo ? " - Capo squadra" : " - senza ricevitore"}</option>`).join("")}</select>
+    <label class="campo">Nome</label><input type="text" id="as-nome" autocomplete="off">
+    <label class="campo">Squadra e ricevitore</label><select id="as-key"><option value="">nessun ricevitore</option>${posti.map((k) => `<option value="${k}">${esc(nomeKey(k))}${OPER[k] && OPER[k].nome ? " (" + esc(OPER[k].nome) + ")" : ""}</option>`).join("")}</select>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="as-capo" style="width:auto"> Capo squadra</label>
+    <div id="as-nota" class="tenue" style="margin-top:10px"></div>`, "Assegna", () => {
+      const x = tt.find((y) => y.dev === eD.value), nome = eN.value.trim();
+      if (!x) { toast("Scegli il telefono"); return; }
+      if (!nome) { toast("Scrivi il nome"); return; }
+      mandaAssegna(x, eK.value, eC.checked, nome);
+    });
+  const eD = $("#as-dev"), eN = $("#as-nome"), eK = $("#as-key"), eC = $("#as-capo");
+  const nota = () => {
+    const x = tt.find((y) => y.dev === eD.value), o = OPER[eK.value], n = []; if (!x) { $("#as-nota").innerHTML = ""; return; }
+    if (primaDi(x.ver, "2.6.12")) n.push("Questo telefono ha una versione vecchia: prende l'assegnazione quando aggiorna l'app.");
+    if (o && o.nome && o.dev !== x.dev && !stessoNome(o.nome, eN.value)) n.push("Il posto passa da <b>" + esc(o.nome) + "</b> a questo telefono.");
+    if (x.oper[0] === "#" && x.oper !== "#" + eK.value) { const p = x.oper.slice(1).split("."), s = P.sessioni.find((y) => caricoDi(y) === +p[0] && y.vertici.some((v) => { const r = REG[y.n + "|" + v.punto] || {}; return v.ric === +p[1] && r.inizio && !chiuso(r); })); if (s) n.push("<b>Attenzione:</b> sta misurando nella sessione " + s.n + "."); }
+    $("#as-nota").innerHTML = n.join("<br>");
+  };
+  const carica = () => { const x = tt.find((y) => y.dev === eD.value); if (x) { eN.value = x.nome || (key && OPER[key] && OPER[key].nome) || ""; eC.checked = x.capo; eK.value = key || (x.oper[0] === "#" ? x.oper.slice(1) : ""); } nota(); };
+  eD.value = dev; eK.value = key || ""; carica();
+  eD.addEventListener("change", carica); eK.addEventListener("change", nota); eN.addEventListener("input", nota);
+};
+function mandaAssegna(t, key, capo, nome) {
+  const x = { dev: t.dev, key, capo: capo ? 1 : 0, nome, ts: Date.now(), da: DEV };
+  if (t.io) { x.ts = Math.max(x.ts, TM.mio + 1, TM.ass + 1); applicaAssegna(x); disegna(); return; }
+  ASS[t.dev] = x; salvaTel(); invia({ k: "w", ts: x.ts, x });
+  // il posto vecchio si libera e quello nuovo passa a lui: messaggi "o" di sempre, li leggono anche le versioni prima
+  Object.values(OPER).filter((o) => o && o.dev === t.dev && o.nome && o.key !== key).forEach((o) => { const y = { key: o.key, nome: "", dev: t.dev, ts: x.ts }; OPER[o.key] = y; invia({ k: "o", ts: y.ts, x: y }); });
+  if (key) { const p = mioPosto(), y = { key, nome, dev: t.dev, ts: x.ts }; OPER[key] = y; invia({ k: "o", ts: y.ts, x: y }); if (p && p.sq + "." + p.ric === key) { st.oper = "*"; st.capo = true; salvaStato(); sceltoIo(); } }
+  salvaCar(); disegna(); toast("Assegnato: " + nome + (key ? ", " + nomeKey(key) : ""));
 }
 
 /* ---------------------------------------------------------------- 2.6.9: MANAGER (PC, capo squadra)
@@ -805,7 +989,7 @@ function barra(s) {
 }
 function telInfo(sq, ric) {
   const o = OPER[sq + "." + ric], v = o && o.dev ? VISTI[o.dev] || {} : {};
-  if (!o || !o.dev || o.dev === DEV) return { cl: "tenue", testo: "nessun telefono" };
+  if (!o || !o.nome || !o.dev || o.dev === DEV) return { cl: "tenue", testo: "nessun telefono" };   // 2.6.12: un posto lasciato non conta
   const vecchio = !v.v || v.v !== VERSIONE, zitto = !v.t || Date.now() - v.t > 2 * 3600000;
   return { cl: vecchio ? "tel-old" : zitto ? "tel-zitto" : "tel-ok", testo: statoTel(sq, ric), vecchio, zitto };
 }
@@ -818,7 +1002,7 @@ function vManager(m) {
   const can = impronta(JSON.stringify(P)).slice(0, 4).toUpperCase();
   let h = `<div class="mg-top"><h2>${esc(P.progetto || "Campagna")} <span class="tenue" style="font-size:14px;font-weight:400">· codice ${esc(can)} · ${esc($("#h-sub").textContent)}</span></h2>
     <button class="b2" onclick="aggiornaOra()">&#8635; Aggiorna</button>
-    <button class="b2" onclick="vai('operatore')">Nomi dei ricevitori</button>
+    ${modoSquadre() ? `<button class="b2" onclick="vai('operatori')">Operatori</button>` : `<button class="b2" onclick="vai('operatore')">Nomi dei ricevitori</button>`}
     <button class="b2" onclick="vai('registro')">Registro</button>
     <button class="b2" onclick="vai('schema')">Schema</button>
     <button class="b2" onclick="vai('progetti')">Campagne</button></div>
@@ -841,10 +1025,11 @@ function vManager(m) {
       </table>${rigaFine(s, false)}${bottoneFatta(s)}</div>`;
   });
   h += `</div><div><h3>Squadre e telefoni</h3>`;
+  if (modoSquadre()) { const av = avvisiOp(); if (av.length) h += `<div class="op-avv" style="cursor:pointer" onclick="vai('operatori')">${av.map((x) => "<div>&#9888; " + x + "</div>").join("")}<b>Apri Operatori</b></div>`; }
   if (modoSquadre()) squadre().forEach((q, i) => {
     const inC = tutte.filter((s) => caricoDi(s) === i && statoSess(s) !== "fatta").map((s) => s.n);
     h += `<div class="scheda"><div class="riga"><b style="flex:1">${esc(q.nome)}</b><span class="tenue">${inC.length ? "sessione " + inC.join(", ") : "libera"}</span></div><table style="margin-top:6px">
-      ${Array.from({ length: q.ricevitori }, (_, j) => { const k = j + 1, o = OPER[i + "." + k], t = telInfo(i, k); return `<tr><td style="width:52px">Ric. ${k}</td><td><b>${esc(o && o.nome || "")}</b>${o && o.nome ? "" : '<span class="tenue">senza nome</span>'}<div class="${t.cl}" style="font-size:12.5px">${esc(t.testo)}</div></td></tr>`; }).join("")}
+      ${Array.from({ length: q.ricevitori }, (_, j) => { const k = j + 1, o = OPER[i + "." + k], t = telInfo(i, k); return `<tr><td style="width:52px">Ric. ${k}</td><td><b>${esc(o && o.nome || "")}</b>${o && o.nome ? "" : '<span class="tenue">senza nome</span>'}<div class="${t.cl}" style="font-size:12.5px">${esc(t.testo)}</div>${esitoAsk(i + "." + k)}</td><td style="width:1%;text-align:right">${o && (o.nome || o.dev) ? `<button class="b2 ask-b" onclick="interroga('${i}.${k}')">Interroga</button>` : ""}</td></tr>`; }).join("")}
       </table></div>`;
   });
   else h += `<div class="scheda">${(P.operatori || []).map((o, i) => `<div class="interr"><b>${esc(o)}</b><span class="tenue">ricevitore ${i + 1}</span></div>`).join("") || '<span class="tenue">Nessun operatore nel file</span>'}</div>`;
@@ -1232,7 +1417,7 @@ function testata() {
 function segnaLinea(v) { if (inLinea !== v) { inLinea = v; testata(); } }
 /* CODA (2.6.2): i messaggi nuovi (PRONTO, VIA, FINE, presa in carico, ricevitore, GDOP) passano davanti al rinvio
    dei dati (l: 1); un messaggio nuovo sullo stesso vertice/controllo/sessione sostituisce quello vecchio ancora in coda */
-function chiaveMsg(m) { return !m ? "" : m.k === "r" ? "r|" + m.s + "|" + m.p : m.k === "c" ? "c|" + (m.x && m.x.id) : m.k === "p" ? "p|" + m.s : m.k === "o" ? "o|" + (m.x && m.x.key) : m.k === "i" ? "i" : ""; }
+function chiaveMsg(m) { return !m ? "" : m.k === "r" ? "r|" + m.s + "|" + m.p : m.k === "c" ? "c|" + (m.x && m.x.id) : m.k === "p" ? "p|" + m.s : m.k === "o" ? "o|" + (m.x && m.x.key) : m.k === "i" ? "i" : m.k === "q" ? "q|" + (m.x && m.x.key) : m.k === "a" ? "a" : m.k === "t" ? "t" : m.k === "w" ? "w|" + (m.x && m.x.dev) : ""; }
 function metti(topic, corpo, intest, lento, chiave) {
   const m = { t: topic, b: corpo, h: intest || null, v2: 1 };
   if (chiave) { m.q = chiave; OUT = OUT.filter((x) => x.q !== chiave); }
@@ -1372,6 +1557,7 @@ async function elabora(righe, prog) {
         if (st.prog !== prog) return false;
         m.x = Array.isArray(x) ? x : null;
       }
+      m._t = (e.time || 0) * 1000;                          // 2.6.12: ora del server
       if (applica(m)) cambia = true;
     }
     SYNC.ultimo = e.id;
@@ -1379,7 +1565,7 @@ async function elabora(righe, prog) {
   if (st.prog !== prog) return false;
   scrivi(K_SYNC + prog, SYNC);
   if (visti) scrivi(K_VISTI + prog, VISTI);
-  if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); aggiornaVista(); }
+  if (cambia) { salvaReg(); salvaCtrl(); salvaImp(); salvaCar(); salvaTel(); aggiornaVista(); }
   return true;
 }
 /* lettura singola del canale: telefoni che non reggono il collegamento in diretta, e il tasto Aggiorna */
@@ -1393,7 +1579,7 @@ async function ricevi() {
     if (!r.ok) { segnaLinea(false); return; }
     if (st.prog !== prog) return;
     OCCUPATA = 0;
-    if (await elabora(r.testo.split("\n"), prog)) segnaLinea(true);
+    if (await elabora(r.testo.split("\n"), prog)) { segnaLinea(true); return true; }
   } catch (e) { segnaLinea(false); } finally { ricevi.in = false; }
 }
 /* 2.6.6: RICEZIONE IN DIRETTA. Fino alla 2.6.5 ogni telefono chiedeva i messaggi ogni 15 secondi. ntfy.sh concede a
@@ -1492,16 +1678,21 @@ function applica(m) {
     const cur = OPER[m.x.key];
     if (cur && (cur.ts || 0) >= (m.x.ts || 0)) return false;
     if (m.x.ver && m.x.dev && m.x.dev === m.d) visto(m.d, 0, String(m.x.ver));   // 2.6.4: versione dell'app di quel telefono
+    // 2.6.12: un telefono libera solo il posto che e' ancora suo; chi ce l'ha lo ribadisce a tutti
+    const mk = mioPosto(), mia = !!mk && m.x.key === mk.sq + "." + mk.ric, chi = m.x.dev || m.d;
+    if (!m.x.nome && !m.x.solo && cur && cur.nome && cur.dev && cur.dev !== chi) { if (mia && cur.dev === DEV) setTimeout(() => ribadisci(cur.nome, m.x.ts), 50); return false; }
+    // 2.6.12: il capo squadra ha scritto il nome sul mio ricevitore: il posto resta mio
+    if (m.x.solo && mia && chi !== DEV && m.x.nome) { OPER[m.x.key] = { key: m.x.key, nome: m.x.nome, dev: DEV, ts: m.x.ts || 0 }; setTimeout(() => ribadisci(m.x.nome, m.x.ts), 50); return true; }
     OPER[m.x.key] = { key: m.x.key, nome: m.x.nome || "", dev: m.x.dev || m.d, ts: m.x.ts || 0 };
     // 2.6.6: il mio ricevitore l'ha preso un altro telefono ("Lo prendo io"): qui non resta segnato anche come mio
     const mp = mioPosto(), dev = m.x.dev || m.d;
     if (mp && m.x.key === mp.sq + "." + mp.ric && dev !== DEV && m.x.nome) {
       st.oper = ""; PERSO = m.x.key; salvaStato();
-      setTimeout(() => { toast("Il ric. " + mp.ric + " ora lo usa " + m.x.nome + ": scegli il tuo ricevitore"); testata(); }, 50);
+      setTimeout(() => { toast("Il ric. " + mp.ric + " ora lo usa " + m.x.nome + ": scegli il tuo ricevitore"); testata(); carta(); }, 50);
     } else if (!mp && st.oper === "" && PERSO === m.x.key && dev === DEV && m.x.nome && modoSquadre()) {
       // ...e se me l'ha ridato (lasciato entro 30 minuti) torna mio
       st.oper = "#" + m.x.key; PERSO = ""; salvaStato();
-      setTimeout(() => { toast("Il ric. " + m.x.key.split(".")[1] + " e' di nuovo tuo"); testata(); }, 50);
+      setTimeout(() => { toast("Il ric. " + m.x.key.split(".")[1] + " e' di nuovo tuo"); testata(); carta(); }, 50);
     }
     return true;
   }
@@ -1512,7 +1703,68 @@ function applica(m) {
     if (m.x.dur_ts && m.x.durata != null && m.x.dur_ts > (IMP.dur_ts || 0)) { IMP.durata = Math.max(1, Math.round(Number(m.x.durata) || durataFile())); IMP.dur_ts = m.x.dur_ts; c = true; }
     return c;
   }
+  if (m.k === "q" && m.x) { rispondi(m); return false; }
+  if (m.k === "a" && m.x) return risposta(m);
+  if (m.k === "t" && m.x && m.d) return riceviCarta(m);
+  if (m.k === "w" && m.x && m.x.dev) return riceviAssegna(m.x);
   return false;
+}
+/* 2.6.12: INTERROGA. Dal Manager il capo squadra chiede a un telefono come sta: un messaggio di domanda ("q") e uno di
+   risposta ("a"), solo quando preme il tasto. Il telefono risponde da solo se l'app e' aperta; se la riapre entro 30
+   minuti risponde appena si collega. Le versioni prima ignorano questi messaggi. */
+const ASK = {};                      // sul Manager: "squadra.ricevitore" -> { id, t, risp: [...] }
+const ASK_VALE = 30 * 60000, ASK_ATTESA = 20000;
+function stessoNome(a, b) { const n = (s) => String(s || "").toLowerCase().split(/\s+/).filter(Boolean).sort().join(" "); return !!n(a) && n(a) === n(b); }
+function primaDi(v, w) { const a = String(v || "0").split(".").map(Number), b = w.split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0); return false; }
+function rispondi(m) {
+  const q = m.x, p = mioPosto(), mio = p ? p.sq + "." + p.ric : "";
+  if (!q.id || rispondi.ultimo === q.id || !q.key || !modoSquadre() || Math.abs(Date.now() - (m._t || m.ts || 0)) > ASK_VALE) return;
+  if (!(mio === q.key || (q.dev && q.dev === DEV) || (!mio && PERSO === q.key) || stessoNome(NOME, q.nome))) return;
+  rispondi.ultimo = q.id;
+  const x = { id: q.id, key: mio, capo: soloCapo() ? 1 : 0, nome: NOME, ver: VERSIONE, coda: OUT.length, vis: document.visibilityState === "visible" ? 1 : 0 };
+  if (p) {
+    const ss = P.sessioni.filter((s) => caricoDi(s) === p.sq && s.vertici.some((v) => v.ric === p.ric) && statoSess(s) !== "fatta");
+    const val = (s) => { const r = REG[s.n + "|" + s.vertici.find((v) => v.ric === p.ric).punto] || {}; return r.inizio ? 2 : r.pronto_ts ? 1 : 0; };
+    const s = ss.sort((a, b) => val(b) - val(a) || (CARICO[b.n].t0 || 0) - (CARICO[a.n].t0 || 0))[0];
+    if (s) { const v = s.vertici.find((y) => y.ric === p.ric), r = REG[s.n + "|" + v.punto] || {};
+      Object.assign(x, { s: s.n, p: v.punto, hant: r.hant, pronto: r.pronto_ts ? hhmm(r.pronto_ts) : "", inizio: r.inizio || "", fine: r.fine || "" }); }
+  }
+  invia({ k: "a", ts: Date.now(), x });
+  setTimeout(() => toast("Il capo squadra ha chiesto lo stato: ho risposto"), 50);
+}
+function risposta(m) {
+  const k = Object.keys(ASK).find((y) => ASK[y].id === m.x.id); if (!k) return false;
+  if (m.x.ver) visto(m.d, 0, String(m.x.ver));
+  ASK[k].risp = ASK[k].risp.filter((r) => r.d !== m.d).concat([Object.assign({}, m.x, { d: m.d, t: m._t || Date.now() })]);
+  return true;
+}
+window.interroga = (key) => {
+  if (!soloCapo()) return;
+  if (!IMP.condividi) { toast("La condivisione e' spenta"); return; }
+  const a = ASK[key]; if (a && Date.now() - a.t < ASK_ATTESA && !a.risp.length) { toast("Domanda gia' mandata: aspetto la risposta"); return; }
+  const o = chiAsk(key), now = Date.now(), id = DEV.slice(0, 5) + now.toString(36);
+  ASK[key] = { id, t: now, risp: [] };
+  invia({ k: "q", ts: now, x: { id, key, dev: o.dev && o.dev !== DEV ? o.dev : "", nome: o.nome || "" } });
+  disegna(); setTimeout(aggiornaVista, ASK_ATTESA + 300);
+};
+/* chi si interroga: "squadra.ricevitore" oppure "@telefono" (senza ricevitore) */
+function chiAsk(key) { if (key[0] !== "@") return OPER[key] || {}; const d = key.slice(1); return { dev: d, nome: (TEL[d] || {}).nome || "" }; }
+function esitoAsk(key) {
+  const a = ASK[key]; if (!a) return "";
+  const box = (cl, h) => `<div class="ask ${cl}">${h}</div>`;
+  if (!a.risp.length) {
+    if (OUT.some((x) => x.q === "q|" + key)) return box("zit", "Domanda non ancora partita: il PC non e' in linea");
+    if (Date.now() - a.t < ASK_ATTESA) return box("att", "Domanda mandata alle " + hhmm(a.t) + ", aspetto...");
+    const o = chiAsk(key), v = (VISTI[o.dev] || {}).v;
+    if (o.dev && o.dev !== DEV && primaDi(v, "2.6.12")) return box("zit", "Nessuna risposta: il telefono ha la " + esc(v || "versione vecchia") + ", risponde solo dalla 2.6.12");
+    return box("zit", "<b>Nessuna risposta</b> alla domanda delle " + hhmm(a.t) + ": app chiusa, schermo spento o senza rete." + (Date.now() - a.t < ASK_VALE ? " Se riapre l'app entro le " + hhmm(a.t + ASK_VALE) + " risponde da sola." : ""));
+  }
+  return a.risp.slice().sort((x, y) => (y.key === key) - (x.key === key)).map((r) => {
+    const posto = r.key === key ? "" : !r.key && r.capo ? "ma e' <b>capo squadra senza ricevitore</b>" : r.key ? "ma usa <b>" + esc(nomeSq(+r.key.split(".")[0])) + " Ric. " + esc(r.key.split(".")[1]) + "</b>" : "ma <b>non ha scelto un ricevitore</b>";
+    const alt = r.hant != null && isFinite(Number(r.hant)) ? "altezza " + Number(r.hant).toFixed(3).replace(".", ",") : "altezza manca";
+    const dati = r.s == null ? "nessuna sessione da fare" : "sessione " + esc(r.s) + ", " + esc(r.p) + ": " + alt + ", " + (r.fine ? "finito alle " + esc(r.fine) : r.inizio ? "iniziato alle " + esc(r.inizio) : r.pronto ? "pronto alle " + esc(r.pronto) + ", non iniziato" : "ne' Pronto ne' Inizio");
+    return box(posto || r.coda ? "zit" : "ok", "<b>" + esc(r.nome || "Senza nome") + "</b> ha risposto alle " + hhmm(r.t) + (posto ? ", " + posto : "") + "<br>" + (r.key ? dati + "<br>" : "") + "versione " + esc(r.ver || "?") + " · " + (r.coda ? "<b>" + esc(r.coda) + " messaggi da inviare</b>" : "niente da inviare") + (r.vis ? "" : " · app in secondo piano"));
+  }).join("");
 }
 /* gruppi di campi di un vertice: ognuno con la sua ora di modifica, cosi' due telefoni che cambiano campi
    diversi dello stesso vertice (anche senza rete) non si cancellano a vicenda */
@@ -1572,7 +1824,7 @@ function avviaCondivisione() {
   inLinea = null;
   // primo avvio della 2.6.2: si rilegge il canale (le ultime 12 ore) per avere anche i pacchi che la 2.6.1 ignorava
   if (!SYNC.v262) { SYNC.v262 = 1; SYNC.ultimo = ""; scrivi(K_SYNC + st.prog, SYNC); }
-  riordinaCoda(); rimandaPropri(); annunciaVersione(); svuota(); riapri();
+  riordinaCoda(); rimandaPropri(); svuota(); riapri(); annuncia.fatto = ""; annuncia();
 }
 /* ---------------------------------------------------------------- campagna dal capo squadra (2.6.5)
    Il file delle sessioni lo apre solo il capo squadra. Il suo telefono lo manda compresso (3 messaggi per RETE
@@ -1669,10 +1921,10 @@ function aggiornaVista() {
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || document.querySelector(".dialogo")) { aggiornaVista.dopo = true; return; }
   aggiornaVista.dopo = false;
-  if (["sessioni", "dettaglio", "registro", "operatore", "manager"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
+  if (["sessioni", "dettaglio", "registro", "operatore", "operatori", "manager"].includes(st.vista)) { const y = $("#main").scrollTop; disegna(); $("#main").scrollTop = y; }
 }
 setInterval(() => {
-  diretta(); svuota(); if (aggiornaVista.dopo) aggiornaVista();   // 2.6.6: riapre il collegamento solo se e' caduto
+  diretta(); svuota(); annuncia(); if (aggiornaVista.dopo) aggiornaVista();   // 2.6.6: riapre il collegamento solo se e' caduto
   pubblicaCampagna();                                                                       // 2.6.5: solo il capo squadra, al massimo ogni 10 ore
   if (!P || Date.now() - (riceviCampagne.t || 0) > 5 * 60000) riceviCampagne();             // 2.6.5: senza campagna ogni 15 s, poi ogni 5 minuti
 }, 15000);
