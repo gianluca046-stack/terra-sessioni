@@ -127,6 +127,7 @@
   .op-r { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--bordo); }
   .op-r > div:first-child { flex: 0 0 50px; color: var(--tenue); } .op-r > div:nth-child(2) { flex: 1 1 auto; min-width: 0; }
   .op-b { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; } .op-b button { padding: 5px 10px; font-size: 13px; }
+  .op-b .via { color: var(--rosso); }
   .op-capo { background: var(--verde); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .op-avv { background: #FFF1DD; border: 1px solid var(--arancio); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; line-height: 1.5; }
   #h-oper.manca { background: var(--arancio); color: #fff; }
@@ -187,7 +188,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.12";
+const VERSIONE = "2.6.13";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -216,6 +217,7 @@ const EN_ESATTE = {
   "Mandalo sul telefono (WhatsApp, email, cloud) e aprilo qui. Poi l'app funziona anche senza internet.": "Send it to the phone (WhatsApp, email, cloud) and open it here. Then the app also works without internet.",
   "Apri file delle sessioni": "Open sessions file", "Campagne sul telefono": "Campaigns on this phone", "Apri": "Open", "Aperta": "Opened", "Elimina": "Delete",
   "Elimino la campagna": "Delete the campaign", "e il suo registro da questo telefono?": "and its log from this phone?", "Esporta prima il registro se ti serve.": "Export the log first if you need it.",
+  "Togli": "Remove", "Tolti": "Removed", "Rimetti": "Put back",
   "Operatori": "Operators", "Senza ricevitore": "Without receiver", "Capo squadra": "Team leader", "Sei tu il capo squadra?": "Are you the team leader?", "Sono il capo squadra": "I am the team leader",
   "Gli operatori devono scegliere il loro ricevitore.": "Operators must choose their receiver.", "nessun telefono": "no phone", "nessuno, per ora": "none, for now",
   "Le assegnazioni le cambia il capo squadra. Il tuo ricevitore lo scegli toccando il nome in alto.": "The team leader changes the assignments. Choose your receiver by tapping the name at the top.",
@@ -694,7 +696,7 @@ function vOperatore(m) {
 function nomeRic(sq, ric, nome) {
   const key = sq + "." + ric, o = OPER[key]; nome = String(nome || "").trim();
   if (((o && o.nome) || "") === nome) return;
-  const x = { key, nome, dev: (o && o.dev) || DEV, ts: Date.now(), solo: 1 };   // solo (2.6.12): cambia il nome, non il telefono
+  const x = { key, nome, dev: (o && o.nome && o.dev) || DEV, ts: Date.now(), solo: 1 };   // solo (2.6.12): cambia il nome, non il telefono
   OPER[key] = x; salvaCar(); invia({ k: "o", ts: x.ts, x });
   toast(nome ? "Ric. " + ric + " di " + nomeSq(sq) + ": " + nome : "Nome del ric. " + ric + " tolto");
 }
@@ -862,16 +864,19 @@ function applicaAssegna(x) {
   setTimeout(() => { testata(); aggiornaVista(); toast(x.key ? "Assegnato a te: " + nomeSq(+k[1]) + ", Ric. " + k[2] : nuovo ? "Ora sei capo squadra" : "Il capo squadra ti ha tolto il ricevitore"); }, 60);
   return true;
 }
-/* tutti i telefoni conosciuti; quelli senza ricevitore e zitti da 3 giorni non si mostrano */
-function telefoni() {
-  const out = [{ dev: DEV, nome: NOME, oper: st.oper || "", capo: soloCapo(), ver: VERSIONE, t: Date.now(), io: true, carta: true }], posto = {};
+/* 2.6.13: telefono tolto dal capo squadra (assegnazione con via: 1). Torna in elenco se poi sceglie di nuovo un ricevitore */
+function tolto(d, o) { const a = ASS[d]; return !!a && !!a.via && !((TEL[d] || {}).mio > a.ts) && !(o && o.ts > a.ts); }
+/* tutti i telefoni conosciuti; quelli senza ricevitore e zitti da 3 giorni non si mostrano. via: solo quelli tolti */
+function telefoni(via) {
+  const out = via ? [] : [{ dev: DEV, nome: NOME, oper: st.oper || "", capo: soloCapo(), ver: VERSIONE, t: Date.now(), io: true, carta: true }], posto = {};
   Object.values(OPER).forEach((o) => { if (o && o.dev && o.nome && o.dev !== DEV) posto[o.dev] = o; });
   new Set([...Object.keys(TEL), ...Object.keys(VISTI), ...Object.keys(posto)]).forEach((d) => {
     if (d === DEV) return;
     const c = TEL[d], o = posto[d], v = VISTI[d] || {}, t = Math.max(v.t || 0, c ? c.ts : 0);
     if (!o && Date.now() - t > 3 * 86400000) return;
+    if (tolto(d, o) !== !!via) return;
     if (c) out.push({ dev: d, nome: c.nome || (o && o.nome) || "", oper: c.oper, capo: !!c.capo, ver: c.ver, t, carta: true });
-    else out.push({ dev: d, nome: o ? o.nome : "", oper: o ? "#" + o.key : "", capo: false, ver: v.v || "", t, carta: false });
+    else out.push({ dev: d, nome: o ? o.nome : (via && ASS[d].nome) || "", oper: o ? "#" + o.key : "", capo: false, ver: v.v || "", t, carta: false });
   });
   return out;
 }
@@ -896,7 +901,7 @@ function rigaTel(x, sin, key, capo) {
   return `<div class="op-r"><div>${sin}</div><div><b>${esc(nome || "libero")}</b> ${x && x.capo ? '<span class="op-capo">Capo squadra</span>' : ""}
     <div class="tenue" style="font-size:12.5px">${x ? esc(quandoTel(x)) : nome ? "nessun telefono" : ""}</div>
     ${att ? `<div class="ask zit">Assegnato alle ${hhmm(att.ts)}: ${esc(att.key ? nomeKey(att.key) : att.capo ? "Capo squadra" : "senza ricevitore")}. ${primaDi(x.ver, "2.6.12") ? "Lo prende quando aggiorna l'app" : "Lo prende appena apre l'app"}</div>` : ""}${capo && ask ? esitoAsk(ask) : ""}</div>
-    ${capo ? `<div class="op-b"><button class="b2" onclick="assegna(${js(x ? x.dev : "")},${js(key || "")})">${x && key ? "Cambia" : "Assegna"}</button>${x && !x.io ? `<button class="b2" onclick="interroga(${js(ask)})">Interroga</button>` : ""}</div>` : ""}</div>`;
+    ${capo ? `<div class="op-b"><button class="b2" onclick="assegna(${js(x ? x.dev : "")},${js(key || "")})">${x && key ? "Cambia" : "Assegna"}</button>${x && !x.io ? `<button class="b2" onclick="interroga(${js(ask)})">Interroga</button>` : ""}${(x ? !x.io : nome) ? `<button class="b2 via" onclick="togli(${js(x ? x.dev : "")},${js(key || "")})">Togli</button>` : ""}</div>` : ""}</div>`;
 }
 function vOperatori(m) {
   const tt = telefoni(), capo = soloCapo(), av = avvisiOp(), visti2 = new Set();
@@ -916,9 +921,30 @@ function vOperatori(m) {
   });
   const senza = tt.filter((x) => !visti2.has(x.dev));
   if (senza.length) h += `<div class="scheda"><b>Senza ricevitore</b>${senza.map((x) => rigaTel(x, "-", "", capo)).join("")}</div>`;
+  const via = capo ? telefoni(true) : [];
+  if (via.length) h += `<div class="scheda"><b>Tolti</b>${via.map((x) => `<div class="op-r"><div>-</div><div><b>${esc(nomeTel(x))}</b><div class="tenue" style="font-size:12.5px">${esc(quandoTel(x))}</div></div><div class="op-b"><button class="b2" onclick="rimetti(${js(x.dev)})">Rimetti</button></div></div>`).join("")}</div>`;
   h += `<p class="tenue" style="margin:10px 4px">${capo ? `Un telefono compare qui dopo aver aperto l'app una volta con internet. Per chi non ha il telefono: <a class="link" href="#" onclick="vai('operatore');return false">Nomi dei ricevitori</a>` : "Le assegnazioni le cambia il capo squadra. Il tuo ricevitore lo scegli toccando il nome in alto."}</p>`;
   m.innerHTML = h;
 }
+/* 2.6.13: la sessione in cui un ricevitore sta misurando adesso */
+function misuraDi(key) {
+  const p = key.split("."); return P.sessioni.find((y) => caricoDi(y) === +p[0] && y.vertici.some((v) => { const r = REG[y.n + "|" + v.punto] || {}; return v.ric === +p[1] && r.inizio && !chiuso(r); }));
+}
+/* 2.6.13: toglie un telefono (libera il ricevitore, sparisce dall'elenco) oppure un nome senza telefono. Le misure restano */
+window.togli = (dev, key) => {
+  if (!soloCapo()) return;
+  const x = dev ? telefoni().find((y) => y.dev === dev) : null; if (dev && (!x || x.io)) return;
+  const nome = x ? nomeTel(x) : (OPER[key] || {}).nome || "", k = x ? (x.oper[0] === "#" ? x.oper.slice(1) : "") : key, s = k && misuraDi(k), n = [];
+  if (k) n.push("Il posto " + esc(nomeKey(k)) + " resta libero.");
+  n.push("Le misure gia' fatte restano.");
+  if (s) n.push("<b>Attenzione:</b> sta misurando nella sessione " + s.n + ".");
+  if (x) n.push(primaDi(x.ver, "2.6.12") ? "Ha una versione vecchia: se riapre l'app puo' ricomparire." : "Se sceglie di nuovo un ricevitore, ricompare.");
+  chiedi(`<div><b>Togliere ${esc(nome)}?</b></div><div style="margin-top:6px">${n.join("<br>")}</div>`, "Togli", () => {
+    if (x) mandaAssegna(x, "", false, x.nome, 1);
+    else { const p = key.split("."); nomeRic(+p[0], +p[1], ""); disegna(); }
+  });
+};
+window.rimetti = (dev) => { const x = soloCapo() && telefoni(true).find((y) => y.dev === dev); if (x) mandaAssegna(x, "", false, x.nome); };
 /* finestra del capo squadra: telefono, nome, ricevitore, ruolo */
 window.assegna = (dev, key) => {
   if (!soloCapo()) return;
@@ -939,21 +965,22 @@ window.assegna = (dev, key) => {
     const x = tt.find((y) => y.dev === eD.value), o = OPER[eK.value], n = []; if (!x) { $("#as-nota").innerHTML = ""; return; }
     if (primaDi(x.ver, "2.6.12")) n.push("Questo telefono ha una versione vecchia: prende l'assegnazione quando aggiorna l'app.");
     if (o && o.nome && o.dev !== x.dev && !stessoNome(o.nome, eN.value)) n.push("Il posto passa da <b>" + esc(o.nome) + "</b> a questo telefono.");
-    if (x.oper[0] === "#" && x.oper !== "#" + eK.value) { const p = x.oper.slice(1).split("."), s = P.sessioni.find((y) => caricoDi(y) === +p[0] && y.vertici.some((v) => { const r = REG[y.n + "|" + v.punto] || {}; return v.ric === +p[1] && r.inizio && !chiuso(r); })); if (s) n.push("<b>Attenzione:</b> sta misurando nella sessione " + s.n + "."); }
+    if (x.oper[0] === "#" && x.oper !== "#" + eK.value) { const s = misuraDi(x.oper.slice(1)); if (s) n.push("<b>Attenzione:</b> sta misurando nella sessione " + s.n + "."); }
     $("#as-nota").innerHTML = n.join("<br>");
   };
   const carica = () => { const x = tt.find((y) => y.dev === eD.value); if (x) { eN.value = x.nome || (key && OPER[key] && OPER[key].nome) || ""; eC.checked = x.capo; eK.value = key || (x.oper[0] === "#" ? x.oper.slice(1) : ""); } nota(); };
   eD.value = dev; eK.value = key || ""; carica();
   eD.addEventListener("change", carica); eK.addEventListener("change", nota); eN.addEventListener("input", nota);
 };
-function mandaAssegna(t, key, capo, nome) {
+function mandaAssegna(t, key, capo, nome, via) {
   const x = { dev: t.dev, key, capo: capo ? 1 : 0, nome, ts: Date.now(), da: DEV };
+  if (via) { x.via = 1; x.ts = Math.max(x.ts, ((TEL[t.dev] || {}).mio || 0) + 1, ...Object.values(OPER).filter((o) => o && o.dev === t.dev).map((o) => (o.ts || 0) + 1)); }   // anche se il suo orologio va avanti
   if (t.io) { x.ts = Math.max(x.ts, TM.mio + 1, TM.ass + 1); applicaAssegna(x); disegna(); return; }
   ASS[t.dev] = x; salvaTel(); invia({ k: "w", ts: x.ts, x });
   // il posto vecchio si libera e quello nuovo passa a lui: messaggi "o" di sempre, li leggono anche le versioni prima
   Object.values(OPER).filter((o) => o && o.dev === t.dev && o.nome && o.key !== key).forEach((o) => { const y = { key: o.key, nome: "", dev: t.dev, ts: x.ts }; OPER[o.key] = y; invia({ k: "o", ts: y.ts, x: y }); });
   if (key) { const p = mioPosto(), y = { key, nome, dev: t.dev, ts: x.ts }; OPER[key] = y; invia({ k: "o", ts: y.ts, x: y }); if (p && p.sq + "." + p.ric === key) { st.oper = "*"; st.capo = true; salvaStato(); sceltoIo(); } }
-  salvaCar(); disegna(); toast("Assegnato: " + nome + (key ? ", " + nomeKey(key) : ""));
+  salvaCar(); disegna(); toast(via ? (nome || "Telefono") + " tolto" : key || capo ? "Assegnato: " + nome + (key ? ", " + nomeKey(key) : "") : (nome || "Telefono") + ": senza ricevitore");
 }
 
 /* ---------------------------------------------------------------- 2.6.9: MANAGER (PC, capo squadra)
