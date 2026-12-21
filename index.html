@@ -177,7 +177,7 @@
    salva sul telefono quello che si scrive (altezza d'antenna, orari veri, note) ed esporta il
    registro della campagna in JSON e CSV. Misure in metri.
    ====================================================================== */
-const VERSIONE = "2.6.10";
+const VERSIONE = "2.6.11";
 const K_PROG = "terra_sess_progetti", K_REG = "terra_sess_reg_", K_STATO = "terra_sess_stato";
 const K_CTRL = "terra_sess_ctrl_", K_IMP = "terra_sess_imp_", K_OUT = "terra_sess_out_", K_SYNC = "terra_sess_sync_", K_SUON = "terra_sess_suon_", K_DEV = "terra_sess_dev";
 const K_CAR = "terra_sess_carico_", K_OPER = "terra_sess_oper_", K_NOME = "terra_sess_nome";
@@ -812,7 +812,7 @@ function telInfo(sq, ric) {
 function vManager(m) {
   const tutte = P.sessioni, conta = { dafare: 0, corso: 0, fatta: 0 };
   tutte.forEach((s) => conta[statoSess(s)]++);
-  const attive = tutte.filter((s) => statoSess(s) !== "fatta" && (partiti(s) || pronti(s) || (caricoDi(s) != null && (CARICO[s.n].t0 || 0) > Date.now() - 18 * 3600000)));
+  const attive = tutte.filter((s) => statoSess(s) !== "fatta" && (partiti(s) || pronti(s) || caricoDi(s) != null));
   let posti = 0, vecchi = 0, zitti = 0;
   if (modoSquadre()) squadre().forEach((q, i) => { for (let k = 1; k <= q.ricevitori; k++) { const t = telInfo(i, k); if (t.testo === "nessun telefono") continue; posti++; if (t.vecchio) vecchi++; else if (t.zitto) zitti++; } });
   const can = impronta(JSON.stringify(P)).slice(0, 4).toUpperCase();
